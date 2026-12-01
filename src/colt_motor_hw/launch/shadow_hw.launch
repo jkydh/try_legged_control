@@ -1,0 +1,8 @@
+<launch>
+  <!-- Connect to existing feedback_and_imu.launch; never sends motor commands. -->
+  <arg name="allow_shadow_controllers" default="false"/>
+  <node pkg="colt_motor_hw" type="colt_shadow_hw" name="colt_shadow_hw" output="screen" required="true">
+    <param name="allow_shadow_controllers" value="$(arg allow_shadow_controllers)"/>
+    <rosparam command="load" file="$(find colt_motor_hw)/config/shadow_torque_limits.yaml"/>
+  </node>
+</launch>

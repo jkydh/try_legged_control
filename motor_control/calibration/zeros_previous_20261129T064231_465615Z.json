@@ -1,0 +1,190 @@
+{
+  "timestamp_utc": "2026-11-29T06:38:39.593419+00:00",
+  "motor_type": "GO-M8010-6",
+  "reference": "operator confirmed all 12 joints stationary at mechanical zero before capture",
+  "positive_direction": "counterclockwise viewed facing the motor from the output shaft",
+  "direction_signs_verified": false,
+  "motors": [
+    {
+      "joint": "LF_HAA",
+      "channel": 0,
+      "id": 2,
+      "rotor_zero_rad": 5.153306,
+      "rotor_samples_rad": [
+        5.15342,
+        5.15323,
+        5.15323,
+        5.15342,
+        5.15323
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": -1,
+      "direction_evidence": "User confirmed counterclockwise movement between first and second recordings; rotor position decreased."
+    },
+    {
+      "joint": "LF_HFE",
+      "channel": 0,
+      "id": 0,
+      "rotor_zero_rad": 1.2982099999999999,
+      "rotor_samples_rad": [
+        1.29813,
+        1.29833,
+        1.29813,
+        1.29813,
+        1.29833
+      ],
+      "rotor_spread_rad": 0.00019999999999997797,
+      "ccw_rotor_sign": null
+    },
+    {
+      "joint": "LF_KFE",
+      "channel": 0,
+      "id": 1,
+      "rotor_zero_rad": 3.6698700000000004,
+      "rotor_samples_rad": [
+        3.66987,
+        3.66987,
+        3.66987,
+        3.66987,
+        3.66987
+      ],
+      "rotor_spread_rad": 0.0,
+      "ccw_rotor_sign": null
+    },
+    {
+      "joint": "LH_HAA",
+      "channel": 1,
+      "id": 5,
+      "rotor_zero_rad": 1.8710419999999999,
+      "rotor_samples_rad": [
+        1.87108,
+        1.87089,
+        1.87108,
+        1.87108,
+        1.87108
+      ],
+      "rotor_spread_rad": 0.0001900000000001345,
+      "ccw_rotor_sign": null
+    },
+    {
+      "joint": "LH_HFE",
+      "channel": 1,
+      "id": 3,
+      "rotor_zero_rad": 0.6171986,
+      "rotor_samples_rad": [
+        0.617237,
+        0.617237,
+        0.617237,
+        0.617045,
+        0.617237
+      ],
+      "rotor_spread_rad": 0.000192000000000081,
+      "ccw_rotor_sign": null
+    },
+    {
+      "joint": "LH_KFE",
+      "channel": 1,
+      "id": 4,
+      "rotor_zero_rad": 2.610228,
+      "rotor_samples_rad": [
+        2.61007,
+        2.61027,
+        2.61007,
+        2.61046,
+        2.61027
+      ],
+      "rotor_spread_rad": 0.00038999999999989043,
+      "ccw_rotor_sign": null
+    },
+    {
+      "joint": "RF_HAA",
+      "channel": 2,
+      "id": 8,
+      "rotor_zero_rad": 5.875892,
+      "rotor_samples_rad": [
+        5.87593,
+        5.87593,
+        5.87593,
+        5.87593,
+        5.87574
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": null
+    },
+    {
+      "joint": "RF_HFE",
+      "channel": 2,
+      "id": 6,
+      "rotor_zero_rad": 3.0109820000000003,
+      "rotor_samples_rad": [
+        3.01083,
+        3.01121,
+        3.01083,
+        3.01102,
+        3.01102
+      ],
+      "rotor_spread_rad": 0.000380000000000269,
+      "ccw_rotor_sign": null
+    },
+    {
+      "joint": "RF_KFE",
+      "channel": 2,
+      "id": 7,
+      "rotor_zero_rad": 0.654436,
+      "rotor_samples_rad": [
+        0.654436,
+        0.654436,
+        0.654436,
+        0.654436,
+        0.654436
+      ],
+      "rotor_spread_rad": 0.0,
+      "ccw_rotor_sign": null
+    },
+    {
+      "joint": "RH_HAA",
+      "channel": 3,
+      "id": 11,
+      "rotor_zero_rad": 3.1717799999999996,
+      "rotor_samples_rad": [
+        3.1719,
+        3.1717,
+        3.1719,
+        3.1717,
+        3.1717
+      ],
+      "rotor_spread_rad": 0.00019999999999997797,
+      "ccw_rotor_sign": null
+    },
+    {
+      "joint": "RH_HFE",
+      "channel": 3,
+      "id": 9,
+      "rotor_zero_rad": 2.750858,
+      "rotor_samples_rad": [
+        2.75082,
+        2.75082,
+        2.75082,
+        2.75082,
+        2.75101
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": null
+    },
+    {
+      "joint": "RH_KFE",
+      "channel": 3,
+      "id": 10,
+      "rotor_zero_rad": 2.987934,
+      "rotor_samples_rad": [
+        2.98801,
+        2.98801,
+        2.98782,
+        2.98801,
+        2.98782
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": null
+    }
+  ]
+}

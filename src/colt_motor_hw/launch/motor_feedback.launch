@@ -1,0 +1,3 @@
+<launch>
+  <node pkg="colt_motor_hw" type="colt_motor_feedback" name="colt_motor_feedback" output="screen" required="true"/>
+</launch>

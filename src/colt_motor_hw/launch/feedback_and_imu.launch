@@ -1,0 +1,14 @@
+<launch>
+  <arg name="imu_port" default="/dev/ttyTHS0"/>
+  <arg name="imu_config" default="$(find legged_hw)/config/h30_imu.yaml"/>
+  <arg name="enable_preview" default="false"/>
+  <arg name="confirm_reference_pair" default="false"/>
+  <include file="$(find legged_hw)/launch/h30_imu.launch">
+    <arg name="port" value="$(arg imu_port)"/>
+    <arg name="config" value="$(arg imu_config)"/>
+  </include>
+  <include file="$(find colt_motor_hw)/launch/motor_feedback.launch"/>
+  <include if="$(arg enable_preview)" file="$(find colt_motor_hw)/launch/joint_preview.launch">
+    <arg name="confirm_reference_pair" value="$(arg confirm_reference_pair)"/>
+  </include>
+</launch>

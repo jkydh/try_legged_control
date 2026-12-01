@@ -1,0 +1,201 @@
+{
+  "timestamp_utc": "2026-12-01T01:59:53.611896+00:00",
+  "motor_type": "GO-M8010-6",
+  "reference": "operator confirmed all 12 joints stationary at mechanical zero before capture",
+  "positive_direction": "counterclockwise viewed facing the motor from the output shaft",
+  "direction_signs_verified": true,
+  "motors": [
+    {
+      "joint": "LF_HAA",
+      "channel": 0,
+      "id": 2,
+      "rotor_zero_rad": 5.125772,
+      "rotor_samples_rad": [
+        5.12581,
+        5.12581,
+        5.12562,
+        5.126,
+        5.12562
+      ],
+      "rotor_spread_rad": 0.0003800000000007131,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "LF_HFE",
+      "channel": 0,
+      "id": 0,
+      "rotor_zero_rad": 1.425146,
+      "rotor_samples_rad": [
+        1.42507,
+        1.42526,
+        1.42507,
+        1.42507,
+        1.42526
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "LF_KFE",
+      "channel": 0,
+      "id": 1,
+      "rotor_zero_rad": 3.6643479999999995,
+      "rotor_samples_rad": [
+        3.66431,
+        3.66431,
+        3.66431,
+        3.66431,
+        3.6645
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "LH_HAA",
+      "channel": 1,
+      "id": 5,
+      "rotor_zero_rad": 1.95142,
+      "rotor_samples_rad": [
+        1.95142,
+        1.95161,
+        1.95161,
+        1.95123,
+        1.95123
+      ],
+      "rotor_spread_rad": 0.00038000000000004697,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "LH_HFE",
+      "channel": 1,
+      "id": 3,
+      "rotor_zero_rad": 0.8161178,
+      "rotor_samples_rad": [
+        0.816271,
+        0.816271,
+        0.816271,
+        0.815888,
+        0.815888
+      ],
+      "rotor_spread_rad": 0.0003830000000000222,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "LH_KFE",
+      "channel": 1,
+      "id": 4,
+      "rotor_zero_rad": 2.859198,
+      "rotor_samples_rad": [
+        2.85916,
+        2.85916,
+        2.85916,
+        2.85935,
+        2.85916
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "RF_HAA",
+      "channel": 2,
+      "id": 8,
+      "rotor_zero_rad": 5.766516,
+      "rotor_samples_rad": [
+        5.76663,
+        5.76644,
+        5.76663,
+        5.76644,
+        5.76644
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "RF_HFE",
+      "channel": 2,
+      "id": 6,
+      "rotor_zero_rad": 3.255424,
+      "rotor_samples_rad": [
+        3.25531,
+        3.25531,
+        3.2555,
+        3.2555,
+        3.2555
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "RF_KFE",
+      "channel": 2,
+      "id": 7,
+      "rotor_zero_rad": 0.9796794,
+      "rotor_samples_rad": [
+        0.979641,
+        0.979641,
+        0.979641,
+        0.979833,
+        0.979641
+      ],
+      "rotor_spread_rad": 0.00019199999999996997,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "RH_HAA",
+      "channel": 3,
+      "id": 11,
+      "rotor_zero_rad": 3.041472,
+      "rotor_samples_rad": [
+        3.04151,
+        3.04151,
+        3.04151,
+        3.04151,
+        3.04132
+      ],
+      "rotor_spread_rad": 0.00019000000000035655,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "RH_HFE",
+      "channel": 3,
+      "id": 9,
+      "rotor_zero_rad": 2.749556,
+      "rotor_samples_rad": [
+        2.74948,
+        2.74967,
+        2.74948,
+        2.74967,
+        2.74948
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    },
+    {
+      "joint": "RH_KFE",
+      "channel": 3,
+      "id": 10,
+      "rotor_zero_rad": 2.991612,
+      "rotor_samples_rad": [
+        2.99165,
+        2.99165,
+        2.99165,
+        2.99165,
+        2.99146
+      ],
+      "rotor_spread_rad": 0.00018999999999991246,
+      "ccw_rotor_sign": 1,
+      "direction_evidence": "User confirmed CCW output rotation increases rotor reading."
+    }
+  ]
+}

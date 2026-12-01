@@ -1,0 +1,10 @@
+<launch>
+  <!-- Explicit acknowledgement is required because the pose is approximate. -->
+  <arg name="confirm_reference_pair" default="false"/>
+  <arg name="rotor_calibration_file" default="$(find colt_motor_hw)/../../motor_control/calibration/zeros.json"/>
+  <node pkg="colt_motor_hw" type="colt_joint_preview" name="colt_joint_preview" output="screen" required="true">
+    <param name="confirm_reference_pair" value="$(arg confirm_reference_pair)"/>
+    <param name="rotor_calibration_file" value="$(arg rotor_calibration_file)"/>
+    <rosparam command="load" file="$(find colt_motor_hw)/config/crouch_reference.candidate.yaml"/>
+  </node>
+</launch>

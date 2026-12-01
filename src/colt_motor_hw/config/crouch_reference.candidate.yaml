@@ -1,0 +1,25 @@
+# Candidate only; not loaded by any node or controller.
+# User-estimated from a Gazebo pose visually similar to the real mechanical
+# reference pose. Must be validated on the real robot before control.
+status: approximate_unverified
+reference_description: "visually matched Gazebo crouch near real mechanical reference pose"
+kfe_lower_limit_basis: "User reports all four KFE reach physical mechanical limit in this reference pose; URDF lower limit was set to -2.72 rad accordingly."
+# Enter provenance for the rotor capture only after confirming the robot was
+# in this same physical pose. Do not reuse rotor offsets across power cycles
+# without a fresh capture and verification.
+rotor_capture_timestamp_utc: "2026-12-01T12:47:16.317215+00:00"  # operator confirmed same reference pose
+joint_angle_units: rad
+joint_order: [LF_HAA, LF_HFE, LF_KFE, LH_HAA, LH_HFE, LH_KFE, RF_HAA, RF_HFE, RF_KFE, RH_HAA, RH_HFE, RH_KFE]
+joints:
+  LF_HAA: {joint_angle_at_capture_rad: 0.3932, rotor_to_urdf_sign: 1}
+  LF_HFE: {joint_angle_at_capture_rad: 1.1565, rotor_to_urdf_sign: 1}
+  LF_KFE: {joint_angle_at_capture_rad: -2.7200, rotor_to_urdf_sign: 1}
+  LH_HAA: {joint_angle_at_capture_rad: 0.3932, rotor_to_urdf_sign: -1}
+  LH_HFE: {joint_angle_at_capture_rad: 1.1565, rotor_to_urdf_sign: 1}
+  LH_KFE: {joint_angle_at_capture_rad: -2.7200, rotor_to_urdf_sign: 1}
+  RF_HAA: {joint_angle_at_capture_rad: -0.3932, rotor_to_urdf_sign: 1}
+  RF_HFE: {joint_angle_at_capture_rad: 1.1565, rotor_to_urdf_sign: -1}
+  RF_KFE: {joint_angle_at_capture_rad: -2.7200, rotor_to_urdf_sign: -1}
+  RH_HAA: {joint_angle_at_capture_rad: -0.3932, rotor_to_urdf_sign: -1}
+  RH_HFE: {joint_angle_at_capture_rad: 1.1565, rotor_to_urdf_sign: -1}
+  RH_KFE: {joint_angle_at_capture_rad: -2.7200, rotor_to_urdf_sign: -1}

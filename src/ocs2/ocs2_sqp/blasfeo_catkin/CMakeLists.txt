@@ -20,7 +20,11 @@ file(MAKE_DIRECTORY ${BLASFEO_BUILD_DIR})
 
 # BLASFEO Settings
 set(BUILD_SHARED_LIBS ON CACHE STRING "Build shared libraries" FORCE)
-set(TARGET X64_AUTOMATIC CACHE STRING "Target architecture" FORCE)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+	set(TARGET GENERIC CACHE STRING "Target architecture" FORCE)
+else()
+	set(TARGET X64_AUTOMATIC CACHE STRING "Target architecture" FORCE)
+endif()
 set(BLASFEO_EXAMPLES OFF CACHE BOOL "Examples enabled")
 
 # Download & build source

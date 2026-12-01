@@ -1,0 +1,20 @@
+# Template only: not loaded by the feedback node or the controller.
+# Each joint's measured URDF angle and rotor-to-URDF sign MUST be established
+# at the same physical pose as the rotor-zero capture. Null means unknown.
+# joint_angle_at_capture_rad: measured URDF position, radians.
+# rotor_to_urdf_sign: +1 if increasing rotor q increases URDF joint angle,
+#                     -1 if it decreases URDF joint angle.
+# Do not infer this sign solely from the motor's CCW sign.
+joints:
+  LF_HAA: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  LF_HFE: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  LF_KFE: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  LH_HAA: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  LH_HFE: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  LH_KFE: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  RF_HAA: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  RF_HFE: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  RF_KFE: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  RH_HAA: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  RH_HFE: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}
+  RH_KFE: {joint_angle_at_capture_rad: null, rotor_to_urdf_sign: null}

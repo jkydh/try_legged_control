@@ -1,0 +1,15 @@
+<launch>
+  <!-- Load parameters only. No controller is loaded or started automatically. -->
+  <!-- The paired feedback stack must already be running. This has no motor output. -->
+  <arg name="task_file" default="$(find legged_controllers)/config/colt/task.info"/>
+  <arg name="allow_shadow_controllers" default="false"/>
+  <param name="urdfFile" value="$(find colt)/urdf/colt.urdf"/>
+  <param name="legged_robot_description" textfile="$(find colt)/urdf/colt.urdf"/>
+  <param name="taskFile" value="$(arg task_file)"/>
+  <param name="referenceFile" value="$(find legged_controllers)/config/colt/reference.info"/>
+  <param name="gaitCommandFile" value="$(find legged_controllers)/config/colt/gait.info"/>
+  <rosparam command="load" file="$(find legged_controllers)/config/controllers.yaml"/>
+  <include file="$(find colt_motor_hw)/launch/shadow_hw.launch">
+    <arg name="allow_shadow_controllers" value="$(arg allow_shadow_controllers)"/>
+  </include>
+</launch>
