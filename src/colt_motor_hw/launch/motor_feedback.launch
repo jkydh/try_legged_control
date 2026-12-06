@@ -1,3 +1,8 @@
 <launch>
-  <node pkg="colt_motor_hw" type="colt_motor_feedback" name="colt_motor_feedback" output="screen" required="true"/>
+  <arg name="publish_rate_hz" default="100"/>
+  <arg name="enable_timing_diagnostics" default="false"/>
+  <node pkg="colt_motor_hw" type="colt_motor_feedback" name="colt_motor_feedback" output="screen" required="true">
+    <param name="publish_rate_hz" value="$(arg publish_rate_hz)" type="double"/>
+    <param name="enable_timing_diagnostics" value="$(arg enable_timing_diagnostics)" type="bool"/>
+  </node>
 </launch>

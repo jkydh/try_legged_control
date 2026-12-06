@@ -15,6 +15,7 @@
 #include <ocs2_core/misc/Benchmark.h>
 #include <ocs2_legged_robot_ros/visualization/LeggedRobotVisualizer.h>
 #include <ocs2_mpc/MPC_MRT_Interface.h>
+#include <ocs2_legged_robot/gait/Gait.h>
 
 #include <legged_estimation/StateEstimateBase.h>
 #include <legged_interface/LeggedInterface.h>
@@ -46,6 +47,7 @@ class LeggedController : public controller_interface::MultiInterfaceController<H
   }
 
  protected:
+  explicit LeggedController(bool estimationTrial) : estimationTrial_(estimationTrial) {}
   virtual void updateStateEstimation(const ros::Time& time, const ros::Duration& period);
 
   virtual void setupLeggedInterface(const std::string& taskFile, const std::string& urdfFile, const std::string& referenceFile,
@@ -60,6 +62,9 @@ class LeggedController : public controller_interface::MultiInterfaceController<H
   std::vector<HybridJointHandle> hybridJointHandles_;
   std::vector<ContactSensorHandle> contactHandles_;
   hardware_interface::ImuSensorHandle imuSensorHandle_;
+  bool useScheduledContacts_ = false;
+  bool waitingForPolicy_ = false;
+  double firstPolicyTime_ = 0.;
   bool useTopicImu_ = false;
 
   // State Estimation
@@ -83,6 +88,8 @@ class LeggedController : public controller_interface::MultiInterfaceController<H
   ros::Publisher mpcReadyPublisher_;
 
  private:
+  const bool estimationTrial_ = false;
+  Gait trialGait_{};
   void imuCallback(const sensor_msgs::Imu::ConstPtr& message);
   realtime_tools::RealtimeBuffer<TopicImuSample> imuBuffer_;
   ros::Subscriber imuSubscriber_;
@@ -110,6 +117,11 @@ class LeggedController : public controller_interface::MultiInterfaceController<H
   std::atomic_bool controllerRunning_{}, mpcRunning_{};
   benchmark::RepeatedTimer mpcTimer_;
   benchmark::RepeatedTimer wbcTimer_;
+};
+
+class TrotEstimatorTrial final : public LeggedController {
+ public:
+  TrotEstimatorTrial() : LeggedController(true) {}
 };
 
 class LeggedCheaterController : public LeggedController {

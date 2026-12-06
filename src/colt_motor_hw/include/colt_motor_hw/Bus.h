@@ -8,6 +8,8 @@
 #include <fstream>
 #include <iostream>
 #include <limits.h>
+#include <memory>
+#include <sys/file.h>
 #include <poll.h>
 #include <stdexcept>
 #include <string>
@@ -18,12 +20,17 @@
 using Clock = std::chrono::steady_clock;
 class Bus {
  public:
-  explicit Bus(const char* path) : port_(path) {
+  explicit Bus(const char* path) {
     char resolved[PATH_MAX];
     if (!realpath(path, resolved)) throw std::runtime_error("cannot resolve serial path");
     fd_ = open(resolved, O_RDWR | O_NOCTTY | O_NONBLOCK);
     if (fd_ < 0) throw std::runtime_error("cannot open receive descriptor");
     try {
+      // Lock the actual tty before the SDK configures or flushes it. All
+      // feedback, diagnostic and FOC nodes in this package share this lock.
+      if (flock(fd_, LOCK_EX | LOCK_NB) != 0)
+        throw std::runtime_error(std::string("serial port already in use: ") + resolved);
+      port_.reset(new SerialPort(path));
       std::string dev(resolved); dev = dev.substr(dev.find_last_of('/') + 1);
       latencyPath_ = "/sys/bus/usb-serial/devices/" + dev + "/latency_timer";
       std::ifstream in(latencyPath_);
@@ -48,7 +55,7 @@ class Bus {
     cmd.modify_data(&cmd);
     data.hex_len = sizeof(MotorData_t);
     bool ok = cmd.hex_len == sizeof(ControlData_t) &&
-              port_.send(cmd.get_motor_send_data(), cmd.hex_len) == static_cast<size_t>(cmd.hex_len);
+              port_->send(cmd.get_motor_send_data(), cmd.hex_len) == static_cast<size_t>(cmd.hex_len);
     size_t received = 0;
     const auto deadline = Clock::now() + std::chrono::milliseconds(10);
     while (ok && received < sizeof(MotorData_t) && Clock::now() < deadline) {
@@ -74,9 +81,10 @@ class Bus {
     if (oldLatency_ >= 0) { std::ofstream out(latencyPath_); out << oldLatency_; }
     if (restoreFlags_ && fd_ >= 0 && ioctl(fd_, TIOCSSERIAL, &original_) != 0)
       std::cerr << "WARNING: failed to restore serial flags for " << latencyPath_ << '\n';
+    port_.reset();
     if (fd_ >= 0) { close(fd_); fd_ = -1; }
   }
-  SerialPort port_;
+  std::unique_ptr<SerialPort> port_;
   int fd_ = -1, oldLatency_ = -1;
   bool restoreFlags_ = false;
   serial_struct original_{};

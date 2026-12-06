@@ -71,6 +71,10 @@ target_link_libraries(${PROJECT_NAME}
 
 target_compile_options(${PROJECT_NAME} PUBLIC ${OCS2_CXX_FLAGS})
 
+add_executable(prepare_colt_models src/PrepareColtModels.cpp)
+target_link_libraries(prepare_colt_models ${catkin_LIBRARIES} ${pinocchio_LIBRARIES})
+target_compile_options(prepare_colt_models PRIVATE ${OCS2_CXX_FLAGS})
+
 if(CATKIN_ENABLE_TESTING)
     catkin_add_gtest(topic_imu_test test/TopicImuTest.cpp)
     if(TARGET topic_imu_test)

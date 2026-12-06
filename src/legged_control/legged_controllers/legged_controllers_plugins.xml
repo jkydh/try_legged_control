@@ -13,4 +13,8 @@
             The basic legged controller with cheat state estimator
         </description>
     </class>
+    <class name="legged/TrotEstimatorTrial" type="legged::TrotEstimatorTrial"
+           base_class_type="controller_interface::ControllerBase">
+        <description>Run the Kalman filter with fixed trot phases on shadow feedback.</description>
+    </class>
 </library>

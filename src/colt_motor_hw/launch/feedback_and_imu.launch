@@ -2,13 +2,20 @@
   <arg name="imu_port" default="/dev/ttyTHS0"/>
   <arg name="imu_config" default="$(find legged_hw)/config/h30_imu.yaml"/>
   <arg name="enable_preview" default="false"/>
+  <arg name="joint_calibration" default="$(find colt_motor_hw)/config/crouch_reference.candidate.yaml"/>
   <arg name="confirm_reference_pair" default="false"/>
+  <arg name="motor_publish_rate_hz" default="100"/>
+  <arg name="enable_timing_diagnostics" default="false"/>
   <include file="$(find legged_hw)/launch/h30_imu.launch">
     <arg name="port" value="$(arg imu_port)"/>
     <arg name="config" value="$(arg imu_config)"/>
   </include>
-  <include file="$(find colt_motor_hw)/launch/motor_feedback.launch"/>
+  <include file="$(find colt_motor_hw)/launch/motor_feedback.launch">
+    <arg name="publish_rate_hz" value="$(arg motor_publish_rate_hz)"/>
+    <arg name="enable_timing_diagnostics" value="$(arg enable_timing_diagnostics)"/>
+  </include>
   <include if="$(arg enable_preview)" file="$(find colt_motor_hw)/launch/joint_preview.launch">
+    <arg name="joint_calibration" value="$(arg joint_calibration)"/>
     <arg name="confirm_reference_pair" value="$(arg confirm_reference_pair)"/>
   </include>
 </launch>

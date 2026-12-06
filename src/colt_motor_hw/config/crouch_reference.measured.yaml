@@ -1,0 +1,18 @@
+# Colt crouch reference. The operator measured all twelve signed joint angles
+# in the same physical pose as this rotor capture. Comments give the original readings.
+status: verified
+rotor_capture_timestamp_utc: "2026-12-05T11:56:05.226355+00:00"
+joint_angle_units: rad
+joints:
+  LF_HAA: {joint_angle_at_capture_rad: 0.3932226805, rotor_to_urdf_sign: 1}  # +22.53 deg
+  LF_HFE: {joint_angle_at_capture_rad: 1.1564551624, rotor_to_urdf_sign: 1}  # +66.26 deg
+  LF_KFE: {joint_angle_at_capture_rad: -2.7199211063, rotor_to_urdf_sign: 1}  # -155.84 deg
+  LH_HAA: {joint_angle_at_capture_rad: 0.3932226805, rotor_to_urdf_sign: -1}  # +22.53 deg
+  LH_HFE: {joint_angle_at_capture_rad: 1.1564551624, rotor_to_urdf_sign: 1}  # +66.26 deg
+  LH_KFE: {joint_angle_at_capture_rad: -2.7200956392, rotor_to_urdf_sign: 1}  # -155.85 deg
+  RF_HAA: {joint_angle_at_capture_rad: -0.3932226805, rotor_to_urdf_sign: 1}  # -22.53 deg
+  RF_HFE: {joint_angle_at_capture_rad: 1.1564551624, rotor_to_urdf_sign: -1}  # +66.26 deg
+  RF_KFE: {joint_angle_at_capture_rad: -2.7199211063, rotor_to_urdf_sign: -1}  # -155.84 deg
+  RH_HAA: {joint_angle_at_capture_rad: -0.3932226805, rotor_to_urdf_sign: -1}  # -22.53 deg
+  RH_HFE: {joint_angle_at_capture_rad: 1.1564551624, rotor_to_urdf_sign: -1}  # +66.26 deg
+  RH_KFE: {joint_angle_at_capture_rad: -2.7199211063, rotor_to_urdf_sign: -1}  # -155.84 deg

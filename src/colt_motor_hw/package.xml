@@ -7,9 +7,20 @@
   <license>BSD-3-Clause</license>
   <buildtool_depend>catkin</buildtool_depend>
   <depend>roscpp</depend>
+  <depend>rospy</depend>
   <depend>sensor_msgs</depend>
+  <depend>diagnostic_msgs</depend>
+  <exec_depend>rospkg</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <depend>hardware_interface</depend>
   <depend>controller_manager</depend>
+  <depend>urdf</depend>
+  <exec_depend>legged_controllers</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>joint_state_controller</exec_depend>
+  <exec_depend>ocs2_msgs</exec_depend>
+  <exec_depend>colt</exec_depend>
   <depend>legged_common</depend>
   <exec_depend>legged_hw</exec_depend>
 </package>

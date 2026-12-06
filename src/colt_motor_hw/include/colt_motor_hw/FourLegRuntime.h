@@ -13,16 +13,20 @@
 #include <vector>
 
 namespace colt_motor_hw {
-// Transport-neutral prototype. No concrete physical FOC transport is provided.
+// Four parallel serial workers. Each owns one three-motor leg.
 // stop/brake are best effort, not a replacement for a hardware power cutoff.
 struct RotorSample { double q, dq, tau; };
-struct VirtualMotorCommand { bool brake; double rotorTorque; };
+struct VirtualMotorCommand {
+  bool brake;
+  double rotorTorque;
+  double rotorPosition=0., rotorVelocity=0., rotorKp=0., rotorKd=0.;
+};
 class RuntimeBus {
  public:
   virtual ~RuntimeBus() = default;
   virtual bool exchange(unsigned joint, const VirtualMotorCommand& command, RotorSample& sample) = 0;
 };
-struct RuntimeJointConfig { JointMapping mapping; JointLimits limits; bool positiveTorqueOnly=false; };
+struct RuntimeJointConfig { JointMapping mapping; JointLimits limits; bool positiveTorqueOnly=false; bool nativeHybrid=false; };
 struct RuntimeJointData { JointState state{0., 0.}; double torque = 0.; bool received = false; };
 
 class FourLegRuntime {
@@ -58,6 +62,16 @@ class FourLegRuntime {
   bool armForSimulation(bool allExternalPrerequisitesValid) {
     return tryArm(allExternalPrerequisitesValid);
   }
+  bool armForHybridControl() {
+    for (size_t i=0; i<enabled_.size(); ++i)
+      if (!enabled_[i] || !config_[i].nativeHybrid || config_[i].positiveTorqueOnly) return false;
+    return tryArm(true);
+  }
+  void disarm() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    armed_ = false;
+    haveCommands_ = false;
+  }
   // Restricted validation mode only. Caller must ensure an independent power
   // cutoff and safe physical envelope; software cannot verify either one.
   bool armForConfirmedSingleJointTest(bool operatorConfirmed) {
@@ -80,7 +94,11 @@ class FourLegRuntime {
     commandAt_ = Clock::now();
     haveCommands_ = true;
   }
-  Inputs snapshot() const { std::lock_guard<std::mutex> lock(mutex_); return inputs_; }
+  Inputs snapshot(std::array<Clock::time_point,12>* stamps=nullptr) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (stamps) *stamps = sampleAt_;
+    return inputs_;
+  }
   std::array<std::uint64_t,12> exchanges() const {
     std::array<std::uint64_t,12> result{};
     for (size_t i=0; i<result.size(); ++i) result[i]=exchanges_[i].load();
@@ -93,6 +111,7 @@ class FourLegRuntime {
   }
   bool feedbackFresh() const { std::lock_guard<std::mutex> lock(mutex_); return allFresh(Clock::now()); }
   bool faulted() const { std::lock_guard<std::mutex> lock(mutex_); return fault_; }
+  int failedExchangeIndex() const { return failedExchangeIndex_.load(); }
   bool armed() const { std::lock_guard<std::mutex> lock(mutex_); return armed_; }
   void stop() noexcept {
     stopRequested_.store(true);
@@ -126,13 +145,30 @@ class FourLegRuntime {
               fault_ = true; armed_ = false;
             }
             if (armed_ && !fault_ && enabled_[i]) {
-              const auto value = evaluateHybridCommand(config_[i].mapping, inputs_[i].state, commands_[i], config_[i].limits);
+              auto desired = commands_[i];
+              const auto& limits = config_[i].limits;
+              // Stand-up starts at the measured angle, including encoder
+              // quantization at the mechanical stop. Keep the transmitted
+              // target inside the URDF and reject larger excursions.
+              if (config_[i].nativeHybrid && desired.qDes >= limits.lower-limits.positionTolerance &&
+                  desired.qDes <= limits.upper+limits.positionTolerance)
+                desired.qDes = std::max(limits.lower, std::min(limits.upper, desired.qDes));
+              const auto value = evaluateHybridCommand(config_[i].mapping, inputs_[i].state, desired, limits);
               const double torque = config_[i].positiveTorqueOnly && value.limitedOutputTorque<0. ? 0. : value.limitedOutputTorque;
-              cmd = {false, config_[i].mapping.rotorFeedforward(torque)};
+              const auto& mapping = config_[i].mapping;
+              cmd = {false, mapping.rotorFeedforward(torque)};
+              if (config_[i].nativeHybrid && !value.torqueLimited && !value.outwardBlocked &&
+                  std::abs(desired.feedforward) <= config_[i].limits.maxOutputTorque) {
+                cmd = {false, mapping.rotorFeedforward(desired.feedforward),
+                       mapping.rotorPosition(desired.qDes), mapping.rotorVelocity(desired.dqDes),
+                       mapping.rotorGain(desired.kp), mapping.rotorGain(desired.kd)};
+              }
             }
           }
           RotorSample raw{};
           if (!buses_[leg]->exchange(j, cmd, raw) || !std::isfinite(raw.q) || !std::isfinite(raw.dq) || !std::isfinite(raw.tau)) {
+            int unset = -1;
+            failedExchangeIndex_.compare_exchange_strong(unset, static_cast<int>(i));
             setFault(); stopRequested_.store(true); break;
           }
           const auto& mapping = config_[i].mapping;
@@ -164,6 +200,7 @@ class FourLegRuntime {
   Clock::time_point commandAt_{};
   bool haveCommands_=false, armed_=false, fault_=false;
   std::atomic<bool> started_{false}, stopRequested_{false};
+  std::atomic<int> failedExchangeIndex_{-1};
   std::array<std::atomic<std::uint64_t>,12> exchanges_{};
   std::array<std::atomic<bool>,12> stopAck_{};
   std::vector<std::thread> workers_;

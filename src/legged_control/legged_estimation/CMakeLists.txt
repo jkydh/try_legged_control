@@ -7,6 +7,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(catkin REQUIRED
         COMPONENTS
         roscpp
+        std_msgs
         ocs2_legged_robot
         legged_common
         realtime_tools
@@ -23,6 +24,7 @@ catkin_package(
         ${PROJECT_NAME}
         CATKIN_DEPENDS
         roscpp
+        std_msgs
         ocs2_legged_robot
         legged_common
         realtime_tools

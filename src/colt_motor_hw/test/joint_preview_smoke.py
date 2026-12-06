@@ -32,7 +32,7 @@ try:
     received = []
     subscriber = rospy.Subscriber('/colt/joint_states_preview', JointState, lambda message: received.append(message), queue_size=2)
     publisher = rospy.Publisher('/colt/motor_rotor_states', JointState, queue_size=1)
-    with open(os.path.join(root, 'motor_control/calibration/zeros.json')) as f:
+    with open(os.path.join(root, 'src/motor_control/calibration/zeros.json')) as f:
         motors = json.load(f)['motors']
     with open(os.path.join(root, 'src/colt_motor_hw/config/crouch_reference.candidate.yaml')) as f:
         reference = yaml.safe_load(f)['joints']

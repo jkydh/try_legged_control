@@ -8,6 +8,8 @@ SolidWorks 四足模型接入 ROS Noetic、Gazebo、OCS2 SQP MPC 和 Weighted WB
 原项目没有独立的趴姿恢复指令，因此本项目在 Colt 控制器启动阶段新增关节 PD 起立过渡；起立完成后才交接 MPC + WBC。
 这不是 MPC 直接从任意倒地姿态恢复，也不支持侧翻、倒扣后的自动翻身。
 
+GM8010 实机使用独立的 `gm8010_mpc.launch`。接线顺序、标定格式、500 Hz 收发检查与固定周期 trot 的启动步骤见[实机驱动说明](src/colt_motor_hw/README.md#gm8010-实机-nmpc)。
+
 ## 自测指令流程
 
 使用两个终端：**A 启动 Gazebo，B 发送起立命令与检查**。每个新终端都先加载同一工作空间环境。

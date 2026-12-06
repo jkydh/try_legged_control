@@ -1,0 +1,34 @@
+<launch>
+  <arg name="joint_calibration" default="$(find colt_motor_hw)/config/crouch_reference.measured.yaml" doc="Verified Colt joint reference YAML bound to the current rotor capture"/>
+  <arg name="rotor_calibration" default="$(find colt_motor_hw)/../motor_control/calibration/zeros.json" doc="GM8010 rotor capture JSON from this power cycle"/>
+  <arg name="output_torque_limit_nm" default="20.0"/>
+  <arg name="imu_port" default="/dev/ttyTHS0"/>
+  <arg name="task_file" default="$(find legged_controllers)/config/colt/task.info"/>
+  <arg name="port_prefix" default="/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FTBNSBNW"/>
+  <param name="/use_sim_time" value="false"/>
+  <param name="urdfFile" value="$(find colt)/urdf/colt.urdf"/>
+  <param name="legged_robot_description" textfile="$(find colt)/urdf/colt.urdf"/>
+  <param name="taskFile" value="$(arg task_file)"/>
+  <param name="referenceFile" value="$(find legged_controllers)/config/colt/reference.info"/>
+  <param name="gaitCommandFile" value="$(find legged_controllers)/config/colt/gait.info"/>
+  <rosparam command="load" file="$(find legged_controllers)/config/controllers.yaml"/>
+  <param name="controllers/legged_controller/imu_source" value="topic"/>
+  <param name="controllers/legged_controller/imu_timeout" value="0.02"/>
+  <param name="controllers/legged_controller/use_scheduled_contacts" value="true"/>
+  <include file="$(find legged_hw)/launch/h30_imu.launch">
+    <arg name="port" value="$(arg imu_port)"/>
+  </include>
+  <node pkg="colt_motor_hw" type="colt_gm8010_hw" name="colt_gm8010_hw" required="true" output="screen" clear_params="true">
+    <rosparam command="load" file="$(arg joint_calibration)"/>
+    <param name="rotor_calibration_file" value="$(arg rotor_calibration)"/>
+    <param name="output_torque_limit_nm" value="$(arg output_torque_limit_nm)"/>
+    <rosparam param="ports" subst_value="true">[$(arg port_prefix)-if00-port0, $(arg port_prefix)-if01-port0, $(arg port_prefix)-if02-port0, $(arg port_prefix)-if03-port0]</rosparam>
+  </node>
+  <node pkg="controller_manager" type="spawner" name="gm8010_state_spawner" args="controllers/joint_state_controller"/>
+  <node pkg="colt_motor_hw" type="load_gm8010_controller.py" name="gm8010_control_loader" output="screen"/>
+  <node pkg="legged_controllers" type="legged_gait_command" name="colt_gait"/>
+  <node pkg="legged_controllers" type="legged_target_trajectories_publisher" name="legged_robot_target">
+    <param name="require_mpc_ready" value="true"/>
+    <param name="cmd_vel_timeout" value="0.5"/>
+  </node>
+</launch>

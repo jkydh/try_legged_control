@@ -20,6 +20,7 @@
 #include <ocs2_ros_interfaces/common/RosMsgConversions.h>
 #include <ocs2_ros_interfaces/synchronized_module/RosReferenceManager.h>
 #include <ocs2_sqp/SqpMpc.h>
+#include <ocs2_legged_robot/gait/ModeSequenceTemplate.h>
 
 #include <angles/angles.h>
 #include <legged_estimation/FromTopiceEstimate.h>
@@ -40,6 +41,7 @@ bool LeggedController::init(hardware_interface::RobotHW* robot_hw, ros::NodeHand
     ROS_ERROR("Invalid imu_source/topic/frame_id/timeout parameters");
     return false;
   }
+  controller_nh.param("use_scheduled_contacts", useScheduledContacts_, false);
   useTopicImu_ = imuSource == "topic";
   if (useTopicImu_) {
     imuSubscriber_ = controller_nh.subscribe(imuTopic, 1, &LeggedController::imuCallback, this,
@@ -60,18 +62,35 @@ bool LeggedController::init(hardware_interface::RobotHW* robot_hw, ros::NodeHand
   bool verbose = false;
   loadData::loadCppDataType(taskFile, "legged_robot_interface.verbose", verbose);
 
-  setupLeggedInterface(taskFile, urdfFile, referenceFile, verbose);
-  setupMpc();
-  setupMrt();
+  if (estimationTrial_) {
+    useScheduledContacts_ = true;
+    std::string gaitFile;
+    if (!controller_nh.getParam("/gaitCommandFile", gaitFile)) return false;
+    trialGait_ = toGait(loadModeSequenceTemplate(gaitFile, "trot", false));
+    if (!isValidGait(trialGait_) || !std::isfinite(trialGait_.duration) ||
+        trialGait_.modeSequence != size_array_t{ModeNumber::LF_RH, ModeNumber::RF_LH})
+      throw std::runtime_error("Expected a periodic diagonal trot");
+    leggedInterface_ = std::make_shared<LeggedInterface>(taskFile, urdfFile, referenceFile);
+    leggedInterface_->setupModel(taskFile, urdfFile, referenceFile, verbose);
+    rbdConversions_ = std::make_shared<CentroidalModelRbdConversions>(leggedInterface_->getPinocchioInterface(),
+                                                                      leggedInterface_->getCentroidalModelInfo());
+    observationPublisher_ = controller_nh.advertise<ocs2_msgs::mpc_observation>("observation", 1);
+  } else {
+    setupLeggedInterface(taskFile, urdfFile, referenceFile, verbose);
+    setupMpc();
+    setupMrt();
+  }
   // Visualization
   ros::NodeHandle nh;
   CentroidalModelPinocchioMapping pinocchioMapping(leggedInterface_->getCentroidalModelInfo());
   eeKinematicsPtr_ = std::make_shared<PinocchioEndEffectorKinematics>(leggedInterface_->getPinocchioInterface(), pinocchioMapping,
                                                                       leggedInterface_->modelSettings().contactNames3DoF);
-  robotVisualizer_ = std::make_shared<LeggedRobotVisualizer>(leggedInterface_->getPinocchioInterface(),
-                                                             leggedInterface_->getCentroidalModelInfo(), *eeKinematicsPtr_, nh);
-  selfCollisionVisualization_.reset(new LeggedSelfCollisionVisualization(leggedInterface_->getPinocchioInterface(),
-                                                                         leggedInterface_->getGeometryInterface(), pinocchioMapping, nh));
+  if (!estimationTrial_) {
+    robotVisualizer_ = std::make_shared<LeggedRobotVisualizer>(leggedInterface_->getPinocchioInterface(),
+                                                               leggedInterface_->getCentroidalModelInfo(), *eeKinematicsPtr_, nh);
+    selfCollisionVisualization_.reset(new LeggedSelfCollisionVisualization(leggedInterface_->getPinocchioInterface(),
+                                                                           leggedInterface_->getGeometryInterface(), pinocchioMapping, nh));
+  }
 
   // Hardware interface
   auto* hybridJointInterface = robot_hw->get<HybridJointInterface>();
@@ -86,13 +105,15 @@ bool LeggedController::init(hardware_interface::RobotHW* robot_hw, ros::NodeHand
     hybridJointHandles_.at(model.idx_qs[i] - 6) = hybridJointInterface->getHandle(model.names[i]);
   }
   auto* contactInterface = robot_hw->get<ContactSensorInterface>();
-  for (const auto& name : leggedInterface_->modelSettings().contactNames3DoF) {
-    contactHandles_.push_back(contactInterface->getHandle(name));
+  if (!useScheduledContacts_) {
+    for (const auto& name : leggedInterface_->modelSettings().contactNames3DoF)
+      contactHandles_.push_back(contactInterface->getHandle(name));
   }
-  imuSensorHandle_ = robot_hw->get<hardware_interface::ImuSensorInterface>()->getHandle("base_imu");
+  if (!useTopicImu_) imuSensorHandle_ = robot_hw->get<hardware_interface::ImuSensorInterface>()->getHandle("base_imu");
 
   // State estimation
   setupStateEstimate(taskFile, verbose);
+  if (estimationTrial_) return true;
 
   // Whole body control
   wbc_ = std::make_shared<WeightedWbc>(leggedInterface_->getPinocchioInterface(), leggedInterface_->getCentroidalModelInfo(),
@@ -127,6 +148,8 @@ bool LeggedController::init(hardware_interface::RobotHW* robot_hw, ros::NodeHand
 void LeggedController::starting(const ros::Time& time) {
   mpcRunning_ = false;
   publishMpcReady(false);
+  waitingForPolicy_ = false;
+  if (estimationTrial_) currentObservation_.time = 0.;
   // Initial state
   currentObservation_.state.setZero(leggedInterface_->getCentroidalModelInfo().stateDim);
   imuStartupFailed_ = false;
@@ -141,6 +164,7 @@ void LeggedController::starting(const ros::Time& time) {
     return;
   }
   currentObservation_.input.setZero(leggedInterface_->getCentroidalModelInfo().inputDim);
+  if (estimationTrial_) return;
   currentObservation_.mode = ModeNumber::STANCE;
 
   standingUp_ = standupEnabled_;
@@ -171,6 +195,12 @@ void LeggedController::initializePolicy() {
   // Set the first observation and command and wait for optimization to finish
   mpcMrtInterface_->setCurrentObservation(currentObservation_);
   mpcMrtInterface_->getReferenceManager().setTargetTrajectories(target_trajectories);
+  if (useScheduledContacts_) {
+    firstPolicyTime_ = currentObservation_.time;
+    waitingForPolicy_ = true;
+    mpcRunning_ = true;
+    return;
+  }
   ROS_INFO_STREAM("Waiting for the initial policy ...");
   while (!mpcMrtInterface_->initialPolicyReceived() && ros::ok()) {
     mpcMrtInterface_->advanceMpc();
@@ -207,6 +237,12 @@ bool LeggedController::updateStandup(const ros::Time& time) {
     return false;
   }
   if (elapsed > standupDuration_ + 5.0) {
+    Eigen::Index worstJoint = 0;
+    const scalar_t worstJointError = jointError.cwiseAbs().maxCoeff(&worstJoint);
+    ROS_ERROR_STREAM("Stand-up timeout: elapsed_s=" << elapsed << " max_joint_error_rad=" << worstJointError
+                     << " joint_index=" << worstJoint << " estimated_height_m=" << currentObservation_.state(8)
+                     << " orientation_x_rad=" << currentObservation_.state(10)
+                     << " orientation_y_rad=" << currentObservation_.state(11));
     throw std::runtime_error("Stand-up did not reach a stable posture within the timeout");
   }
   return true;
@@ -214,12 +250,28 @@ bool LeggedController::updateStandup(const ros::Time& time) {
 
 void LeggedController::update(const ros::Time& time, const ros::Duration& period) {
   try {
+    if (!estimationTrial_ && !controllerRunning_) throw std::runtime_error("MPC worker stopped; reload controller");
     if (imuStartupFailed_) throw std::runtime_error("IMU unavailable at controller start; restart after valid data arrives");
+    if (useScheduledContacts_ && mpcRunning_) {
+      const bool swapped = mpcMrtInterface_->updatePolicy();
+      if (waitingForPolicy_ && swapped) {
+        const auto& trajectory = mpcMrtInterface_->getPolicy().timeTrajectory_;
+        if (!trajectory.empty() && trajectory.front() >= firstPolicyTime_ &&
+            trajectory.back() >= currentObservation_.time + period.toSec()) {
+          waitingForPolicy_ = false;
+          publishMpcReady(true);
+        }
+      }
+    }
     // State Estimate
     updateStateEstimation(time, period);
 
     if (!measuredRbdState_.allFinite() || period.toSec() <= 0) {
       throw std::runtime_error("Invalid measured state or control period");
+    }
+    if (estimationTrial_) {
+      observationPublisher_.publish(ros_msg_conversions::createObservationMsg(currentObservation_));
+      return;
     }
     if (standingUp_) {
       if (!safetyChecker_->check(currentObservation_, currentObservation_.state, currentObservation_.input)) {
@@ -231,17 +283,28 @@ void LeggedController::update(const ros::Time& time, const ros::Duration& period
       }
     }
 
+    if (waitingForPolicy_) {
+      if (currentObservation_.time - firstPolicyTime_ > 2.)
+        throw std::runtime_error("Initial MPC policy timed out");
+      mpcMrtInterface_->setCurrentObservation(currentObservation_);
+      for (size_t j = 0; j < hybridJointHandles_.size(); ++j)
+        hybridJointHandles_[j].setCommand(standupTargetPosition_(j), 0., standupKp_, standupKd_, 0.);
+      return;
+    }
     // Update the current state of the system
     mpcMrtInterface_->setCurrentObservation(currentObservation_);
 
-    // Load the latest MPC policy
-    mpcMrtInterface_->updatePolicy();
+    // Scheduled-contact estimation and WBC must use the same active policy.
+    if (!useScheduledContacts_) mpcMrtInterface_->updatePolicy();
 
     // Evaluate the current policy
     vector_t optimizedState, optimizedInput;
     size_t plannedMode = 0;  // The mode that is active at the time the policy is evaluated at.
     mpcMrtInterface_->evaluatePolicy(currentObservation_.time, currentObservation_.state, optimizedState, optimizedInput, plannedMode);
 
+    if (useScheduledContacts_ && plannedMode != currentObservation_.mode) {
+      throw std::runtime_error("Estimator and WBC disagree on the active contact phase");
+    }
     if (period.toSec() <= 0 || !measuredRbdState_.allFinite() ||
         !safetyChecker_->check(currentObservation_, optimizedState, optimizedInput)) {
       throw std::runtime_error("Invalid state, policy or control period");
@@ -281,7 +344,6 @@ void LeggedController::update(const ros::Time& time, const ros::Duration& period
 
 void LeggedController::updateStateEstimation(const ros::Time& time, const ros::Duration& period) {
   vector_t jointPos(hybridJointHandles_.size()), jointVel(hybridJointHandles_.size());
-  contact_flag_t contacts;
   Eigen::Quaternion<scalar_t> quat;
   contact_flag_t contactFlag;
   vector3_t angularVel, linearAccel;
@@ -291,8 +353,21 @@ void LeggedController::updateStateEstimation(const ros::Time& time, const ros::D
     jointPos(i) = hybridJointHandles_[i].getPosition();
     jointVel(i) = hybridJointHandles_[i].getVelocity();
   }
-  for (size_t i = 0; i < contacts.size(); ++i) {
-    contactFlag[i] = contactHandles_[i].isContact();
+  if (useScheduledContacts_) {
+    size_t mode = ModeNumber::STANCE;
+    if (estimationTrial_) {
+      const double elapsed = currentObservation_.time + period.toSec();
+      mode = getModeFromPhase(wrapPhase(elapsed / trialGait_.duration), trialGait_);
+    } else if (mpcRunning_ && !waitingForPolicy_) {
+      const auto& policy = mpcMrtInterface_->getPolicy();
+      const double t = currentObservation_.time + period.toSec();
+      if (policy.timeTrajectory_.empty() || t < policy.timeTrajectory_.front() || t > policy.timeTrajectory_.back())
+        throw std::runtime_error("Control time outside active MPC policy");
+      mode = policy.modeSchedule_.modeAtTime(t);
+    }
+    contactFlag = modeNumber2StanceLeg(mode);
+  } else {
+    for (size_t i = 0; i < contactFlag.size(); ++i) contactFlag[i] = contactHandles_[i].isContact();
   }
   const TopicImuSample* topicImu = nullptr;
   if (useTopicImu_) {
@@ -347,6 +422,7 @@ void LeggedController::updateStateEstimation(const ros::Time& time, const ros::D
 
 LeggedController::~LeggedController() {
   imuSubscriber_.shutdown();
+  if (estimationTrial_) return;
   controllerRunning_ = false;
   if (mpcThread_.joinable()) {
     mpcThread_.join();
@@ -409,7 +485,7 @@ void LeggedController::setupMrt() {
       } catch (const std::exception& e) {
         controllerRunning_ = false;
         ROS_ERROR_STREAM("[Ocs2 MPC thread] Error : " << e.what());
-        stopRequest(ros::Time());
+        // update() sees controllerRunning_ and clears commands on the control thread.
       }
     }
   });
@@ -437,3 +513,5 @@ void LeggedCheaterController::setupStateEstimate(const std::string& /*taskFile*/
 
 PLUGINLIB_EXPORT_CLASS(legged::LeggedController, controller_interface::ControllerBase)
 PLUGINLIB_EXPORT_CLASS(legged::LeggedCheaterController, controller_interface::ControllerBase)
+
+PLUGINLIB_EXPORT_CLASS(legged::TrotEstimatorTrial, controller_interface::ControllerBase)

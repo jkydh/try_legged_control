@@ -10,6 +10,8 @@
 #include <ocs2_pinocchio_interface/PinocchioEndEffectorKinematics.h>
 
 #include <realtime_tools/realtime_buffer.h>
+#include <realtime_tools/realtime_publisher.h>
+#include <std_msgs/Float64MultiArray.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.h>
 #include <tf2_ros/transform_broadcaster.h>
 #include <tf2_ros/transform_listener.h>
@@ -57,6 +59,14 @@ class KalmanFilterEstimate : public StateEstimateBase {
   tf2::Transform world2odom_;
   std::string frameOdom_, frameGuess_;
   bool topicUpdated_;
+  // Explicitly enabled only inside colt_shadow_hw; never a controller input.
+  std::unique_ptr<realtime_tools::RealtimePublisher<std_msgs::Float64MultiArray>> shadowDiagnostic_;
+  ros::Time diagnosticLast_;
+  vector3_t diagnosticAccelIntegral_{vector3_t::Zero()};
+  vector3_t diagnosticPredictDelta_{vector3_t::Zero()};
+  vector3_t diagnosticMeasurementDelta_{vector3_t::Zero()};
+  double diagnosticSeconds_ = 0.;
+  unsigned diagnosticUpdates_ = 0, diagnosticExternalUpdates_ = 0;
 };
 
 }  // namespace legged

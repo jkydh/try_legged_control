@@ -46,6 +46,16 @@ KalmanFilterEstimate::KalmanFilterEstimate(PinocchioInterface pinocchioInterface
 
   world2odom_.setRotation(tf2::Quaternion::getIdentity());
   sub_ = ros::NodeHandle().subscribe<nav_msgs::Odometry>("/tracking_camera/odom/sample", 10, &KalmanFilterEstimate::callback, this);
+  bool diagnostics = false;
+  ros::NodeHandle("~").param("enable_shadow_estimator_diagnostics", diagnostics, false);
+  if (diagnostics && ros::this_node::getName() == "/colt_shadow_hw") {
+    ros::NodeHandle nh;
+    shadowDiagnostic_.reset(new realtime_tools::RealtimePublisher<std_msgs::Float64MultiArray>(nh, "/colt/shadow_estimator_update", 2));
+    shadowDiagnostic_->msg_.data.resize(17, 0.);
+    ROS_WARN("SHADOW ONLY estimator diagnostics enabled; contact flags do not establish actual contact.");
+  } else if (diagnostics) {
+    ROS_ERROR("Estimator diagnostics refused outside /colt_shadow_hw.");
+  }
 }
 
 vector_t KalmanFilterEstimate::update(const ros::Time& time, const ros::Duration& period) {
@@ -116,7 +126,9 @@ vector_t KalmanFilterEstimate::update(const ros::Time& time, const ros::Duration
 
   vector_t y(numObserve_);
   y << ps_, vs_, feetHeights_;
+  const vector3_t beforeVelocity = xHat_.segment<3>(3);
   xHat_ = a_ * xHat_ + b_ * accel;
+  const vector3_t predictedVelocity = xHat_.segment<3>(3);
   matrix_t at = a_.transpose();
   matrix_t pm = a_ * p_ * at + q;
   matrix_t cT = c_.transpose();
@@ -126,6 +138,7 @@ vector_t KalmanFilterEstimate::update(const ros::Time& time, const ros::Duration
 
   vector_t sEy = s.lu().solve(ey);
   xHat_ += pm * cT * sEy;
+  const vector3_t correctedVelocity = xHat_.segment<3>(3);
 
   matrix_t sC = s.lu().solve(c_);
   p_ = (matrix_t::Identity(numState_, numState_) - pm * cT * sC) * pm;
@@ -139,12 +152,32 @@ vector_t KalmanFilterEstimate::update(const ros::Time& time, const ros::Duration
   //    p_.block(0, 0, 2, 2) /= 10.;
   //  }
 
+  const bool externalUpdate = topicUpdated_;
   if (topicUpdated_) {
     updateFromTopic();
     topicUpdated_ = false;
   }
 
   updateLinear(xHat_.segment<3>(0), xHat_.segment<3>(3));
+
+  if (shadowDiagnostic_ && dt > 0. && std::isfinite(dt)) {
+    diagnosticSeconds_ += dt;
+    diagnosticAccelIntegral_ += accel * dt;
+    diagnosticPredictDelta_ += predictedVelocity - beforeVelocity;
+    diagnosticMeasurementDelta_ += correctedVelocity - predictedVelocity;
+    ++diagnosticUpdates_;
+    diagnosticExternalUpdates_ += externalUpdate ? 1 : 0;
+    if ((diagnosticLast_.isZero() || (time-diagnosticLast_).toSec() >= .1) && shadowDiagnostic_->trylock()) {
+      auto& d = shadowDiagnostic_->msg_.data;
+      d[0]=time.toSec(); d[1]=diagnosticSeconds_; d[2]=diagnosticUpdates_;
+      for(size_t i=0;i<3;++i) { d[3+i]=diagnosticAccelIntegral_(i)/diagnosticSeconds_; d[6+i]=diagnosticPredictDelta_(i); d[9+i]=diagnosticMeasurementDelta_(i); }
+      for(size_t i=0;i<4;++i) d[12+i]=i<contactFlag_.size() && contactFlag_[i] ? 1. : 0.;
+      d[16]=diagnosticExternalUpdates_;
+      shadowDiagnostic_->unlockAndPublish();
+      diagnosticLast_=time; diagnosticSeconds_=0.; diagnosticUpdates_=0; diagnosticExternalUpdates_=0;
+      diagnosticAccelIntegral_.setZero(); diagnosticPredictDelta_.setZero(); diagnosticMeasurementDelta_.setZero();
+    }
+  }
 
   auto odom = getOdomMsg();
   odom.header.stamp = time;
