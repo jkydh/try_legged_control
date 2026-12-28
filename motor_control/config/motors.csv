@@ -1,0 +1,14 @@
+# name,port,id,direction
+# direction is an application convention, NOT yet calibrated to the URDF.
+LF_HAA,/dev/ttyUSB0,2,1
+LF_HFE,/dev/ttyUSB0,0,1
+LF_KFE,/dev/ttyUSB0,1,1
+LH_HAA,/dev/ttyUSB1,5,1
+LH_HFE,/dev/ttyUSB1,3,1
+LH_KFE,/dev/ttyUSB1,4,1
+RF_HAA,/dev/ttyUSB2,8,1
+RF_HFE,/dev/ttyUSB2,6,1
+RF_KFE,/dev/ttyUSB2,7,1
+RH_HAA,/dev/ttyUSB3,11,1
+RH_HFE,/dev/ttyUSB3,9,1
+RH_KFE,/dev/ttyUSB3,10,1

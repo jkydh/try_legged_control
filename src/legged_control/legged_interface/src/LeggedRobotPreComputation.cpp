@@ -79,6 +79,20 @@ void LeggedRobotPreComputation::request(RequestSet request, scalar_t t, const ve
   // lambda to set config for normal velocity constraints
   auto eeNormalVelConConfig = [&](size_t footIndex) {
     EndEffectorLinearConstraint::Config config;
+    if (swingTrajectoryPlannerPtr_->tracksHorizontal()) {
+      constexpr scalar_t horizontalGain = 3.0;
+      const auto xy = swingTrajectoryPlannerPtr_->getHorizontalReference(footIndex, t);
+      config.b = vector_t::Zero(3);
+      config.b.head(2) = -xy.second - horizontalGain * xy.first;
+      config.b(2) = -swingTrajectoryPlannerPtr_->getZvelocityConstraint(footIndex, t) -
+                    settings_.positionErrorGain * swingTrajectoryPlannerPtr_->getZpositionConstraint(footIndex, t);
+      config.Av = matrix_t::Identity(3, 3);
+      config.Ax = matrix_t::Zero(3, 3);
+      config.Ax(0, 0) = horizontalGain;
+      config.Ax(1, 1) = horizontalGain;
+      config.Ax(2, 2) = settings_.positionErrorGain;
+      return config;
+    }
     config.b = (vector_t(1) << -swingTrajectoryPlannerPtr_->getZvelocityConstraint(footIndex, t)).finished();
     config.Av = (matrix_t(1, 3) << 0.0, 0.0, 1.0).finished();
     if (!numerics::almost_eq(settings_.positionErrorGain, 0.0)) {

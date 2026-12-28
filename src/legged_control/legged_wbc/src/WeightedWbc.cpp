@@ -43,6 +43,9 @@ vector_t WeightedWbc::update(const vector_t& stateDesired, const vector_t& input
 
   const auto status = qpProblem.init(H.data(), g.data(), A.data(), nullptr, nullptr, lbA.data(), ubA.data(), nWsr);
   if (status != qpOASES::SUCCESSFUL_RETURN) {
+    std::cerr << "WBC infeasibility diagnostics: mode=" << mode
+              << ", torque feedback offset=" << torqueOffset_.transpose()
+              << ", measured joint velocity=" << rbdStateMeasured.tail(info_.actuatedDofNum).transpose() << '\n';
     throw std::runtime_error("WBC QP failed, qpOASES status " + std::to_string(static_cast<int>(status)));
   }
   vector_t qpSol(getNumDecisionVars());
@@ -54,6 +57,9 @@ vector_t WeightedWbc::update(const vector_t& stateDesired, const vector_t& input
 }
 
 Task WeightedWbc::formulateConstraints() {
+  if (disableTorqueLimits_) {
+    return formulateFloatingBaseEomTask() + formulateFrictionConeTask() + formulateNoContactMotionTask();
+  }
   return formulateFloatingBaseEomTask() + formulateTorqueLimitsTask() + formulateFrictionConeTask() + formulateNoContactMotionTask();
 }
 
@@ -67,6 +73,10 @@ void WeightedWbc::loadTasksSetting(const std::string& taskFile, bool verbose) {
 
   boost::property_tree::ptree pt;
   boost::property_tree::read_info(taskFile, pt);
+  disableTorqueLimits_ = pt.get<bool>("wbc.disableTorqueLimits", false);
+  if (disableTorqueLimits_) {
+    std::cerr << "WARNING: WBC joint torque constraints are disabled\n";
+  }
   qpMaxIterations_ = pt.get<int>("wbc.maxIterations", 20);
   if (qpMaxIterations_ <= 0) {
     throw std::invalid_argument("wbc.maxIterations must be positive");

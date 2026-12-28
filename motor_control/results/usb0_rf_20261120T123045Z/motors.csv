@@ -1,0 +1,4 @@
+# This test only: RF motors physically connected to USB0
+RF_HAA,/dev/ttyUSB0,8,1
+RF_HFE,/dev/ttyUSB0,6,1
+RF_KFE,/dev/ttyUSB0,7,1

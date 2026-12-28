@@ -1,0 +1,24 @@
+# Official SDK provenance
+
+Repository: https://github.com/unitreerobotics/unitree_actuator_sdk
+Commit: `5b79a42d81cd69adac1367db79efdb972a898fd1`
+
+Unmodified upstream headers, Linux x86_64/ARM64 libraries, README and BSD-3-Clause LICENSE.
+The robot-level UDP SDK in src/legged_control is a different SDK.
+
+SHA-256 (all distributed upstream files):
+
+```text
+84aac59fd3246e3ddc49d1387644e8fcf43b0def4f0b9fe687f372e90446df2d  LICENSE
+540b327bea62994c4aee20194b35b06325bd99754d3c081cf7e6651538718a6c  README.md
+95a6de8c76af5ebc5498eda4ab6164172a08efd390fad5b5660d6a050e771c4d  include/IOPort/IOPort.h
+d45d92c937bf079eb608c43a125ddd6051262b6295eb5ea4089feed732ddbfdc  include/crc/crc32.h
+264577177e62506c1b21324733390a3a1998b2c9ea0d7f3725b23424ef4ff89a  include/crc/crc_ccitt.h
+be00112679d84de4e5f4e969c62b2a362ec51af441396355589fcfde973b4551  include/serialPort/SerialPort.h
+68aaf382a401292f40593a00a7b2cf191735598aa2341e380dab8bbd885f4bd8  include/serialPort/include/errorClass.h
+eaba7f1e3a8fa91022487ebb7f709ad463c753e208eda4819f0e337695a38b01  include/unitreeMotor/include/motor_msg_A1B1.h
+1189524e148ec7499300f35a9e27dfa01d84285a72e6fba012497a19200e2c7a  include/unitreeMotor/include/motor_msg_GO-M8010-6.h
+9dc4c92405133de5d3d79e66799d048f50088daea58a7bd25ae3e9e599d56bef  include/unitreeMotor/unitreeMotor.h
+4d91907f12b0d3fc748eba5e550c474eb84106fec12dd0ff422c2aa644b32427  lib/libUnitreeMotorSDK_Arm64.so
+d51bc5f10cd757458ff4c34fa3bf6ecb0bb28c6c331de335aaaa527c68850c68  lib/libUnitreeMotorSDK_Linux64.so
+```

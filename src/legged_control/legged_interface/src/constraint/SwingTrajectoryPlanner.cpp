@@ -60,6 +60,22 @@ scalar_t SwingTrajectoryPlanner::getZpositionConstraint(size_t leg, scalar_t tim
   return feetHeightTrajectories_[leg][index].position(time);
 }
 
+void SwingTrajectoryPlanner::setHorizontalTrajectories(const feet_array_t<std::vector<HorizontalSwing>>& trajectories) {
+  horizontalTrajectories_ = trajectories;
+  trackHorizontal_ = true;
+}
+
+std::pair<vector2_t, vector2_t> SwingTrajectoryPlanner::getHorizontalReference(size_t leg, scalar_t time) const {
+  const auto index = lookup::findIndexInTimeArray(feetHeightTrajectoriesEvents_[leg], time);
+  const auto& swing = horizontalTrajectories_[leg].at(index);
+  const scalar_t duration = swing.endTime - swing.startTime;
+  if (duration <= 0.0) throw std::runtime_error("Invalid horizontal swing duration");
+  const scalar_t u = std::max(0.0, std::min(1.0, (time - swing.startTime) / duration));
+  const scalar_t s = u * u * (3.0 - 2.0 * u);
+  const scalar_t ds = 6.0 * u * (1.0 - u) / duration;
+  return {swing.start + s * (swing.end - swing.start), ds * (swing.end - swing.start)};
+}
+
 /******************************************************************************************************/
 /******************************************************************************************************/
 /******************************************************************************************************/

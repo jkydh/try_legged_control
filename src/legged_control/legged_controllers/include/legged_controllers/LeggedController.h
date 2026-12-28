@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include <controller_interface/multi_interface_controller.h>
 #include <hardware_interface/imu_sensor_interface.h>
 #include <std_msgs/Bool.h>
@@ -103,7 +104,10 @@ class LeggedController : public controller_interface::MultiInterfaceController<H
   bool standingUp_ = false;
   scalar_t standupDuration_ = 3.0, standupKp_ = 60.0, standupKd_ = 3.0;
   scalar_t standupHeight_ = 0.284;
+  scalar_t standupMinimumHeight_ = 0.24;
   scalar_t jointVelocityGain_ = 3.0;
+  bool adaptToMeasuredContacts_ = false;
+  std::array<ros::Time, 4> contactLastSeen_{};
   ros::Time standupStartTime_, standupReadySince_;
   vector_t standupStartPosition_, standupTargetPosition_;
   std::thread mpcThread_;

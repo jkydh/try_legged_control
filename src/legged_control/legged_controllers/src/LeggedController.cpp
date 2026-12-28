@@ -109,6 +109,7 @@ bool LeggedController::init(hardware_interface::RobotHW* robot_hw, ros::NodeHand
   standupKp_ = settings.get<scalar_t>("standup.kp", 60.0);
   standupKd_ = settings.get<scalar_t>("standup.kd", 3.0);
   jointVelocityGain_ = settings.get<scalar_t>("wbc.jointVelocityGain", 3.0);
+  adaptToMeasuredContacts_ = settings.get<bool>("wbc.adaptToMeasuredContacts", false);
   if (!std::isfinite(jointVelocityGain_) || jointVelocityGain_ < 0.0) {
     ROS_ERROR("Invalid WBC joint velocity gain");
     return false;
@@ -120,12 +121,19 @@ bool LeggedController::init(hardware_interface::RobotHW* robot_hw, ros::NodeHand
   standupTargetPosition_.resize(hybridJointHandles_.size());
   loadData::loadEigenMatrix(referenceFile, "defaultJointState", standupTargetPosition_);
   if (standupEnabled_) loadData::loadCppDataType(referenceFile, "comHeight", standupHeight_);
+  standupMinimumHeight_ = settings.get<scalar_t>("standup.minimumHeight", 0.24);
+  if (standupEnabled_ && (!std::isfinite(standupMinimumHeight_) || standupMinimumHeight_ <= 0.0 ||
+                          !std::isfinite(standupHeight_) || standupMinimumHeight_ >= standupHeight_)) {
+    ROS_ERROR("Stand-up minimumHeight must be finite, positive and below the reference height");
+    return false;
+  }
 
   return true;
 }
 
 void LeggedController::starting(const ros::Time& time) {
   mpcRunning_ = false;
+  contactLastSeen_.fill(ros::Time());
   publishMpcReady(false);
   // Initial state
   currentObservation_.state.setZero(leggedInterface_->getCentroidalModelInfo().stateDim);
@@ -196,18 +204,23 @@ bool LeggedController::updateStandup(const ros::Time& time) {
   const auto& info = leggedInterface_->getCentroidalModelInfo();
   const vector_t jointError = centroidal_model::getJointAngles(currentObservation_.state, info) - standupTargetPosition_;
   const bool ready = elapsed >= standupDuration_ && jointError.cwiseAbs().maxCoeff() < 0.15 &&
-                     currentObservation_.state(8) > 0.24 && std::abs(currentObservation_.state(10)) < 0.25 &&
+                     currentObservation_.state(8) > standupMinimumHeight_ && std::abs(currentObservation_.state(10)) < 0.25 &&
                      std::abs(currentObservation_.state(11)) < 0.25;
   if (!ready) standupReadySince_ = ros::Time();
   if (ready && standupReadySince_.isZero()) standupReadySince_ = time;
   if (ready && (time - standupReadySince_).toSec() >= 0.5) {
     standingUp_ = false;
     ROS_INFO("Stand-up posture settled; handing over to MPC + WBC.");
+    ROS_INFO_STREAM("Stand-up handover: height=" << currentObservation_.state(8)
+                    << " m, maximum joint error=" << jointError.cwiseAbs().maxCoeff() << " rad");
     initializePolicy();
     return false;
   }
   if (elapsed > standupDuration_ + 5.0) {
-    throw std::runtime_error("Stand-up did not reach a stable posture within the timeout");
+    throw std::runtime_error("Stand-up did not reach a stable posture within the timeout; height=" +
+                             std::to_string(currentObservation_.state(8)) + ", minimum=" +
+                             std::to_string(standupMinimumHeight_) + ", maximum joint error=" +
+                             std::to_string(jointError.cwiseAbs().maxCoeff()));
   }
   return true;
 }
@@ -254,7 +267,19 @@ void LeggedController::update(const ros::Time& time, const ros::Duration& period
     wbc_->setTorqueOffset(jointVelocityGain_ * (velDes - measuredRbdState_.tail(hybridJointHandles_.size())));
 
     wbcTimer_.startTimer();
-    vector_t x = wbc_->update(optimizedState, optimizedInput, measuredRbdState_, plannedMode, period.toSec());
+    size_t wbcMode = plannedMode;
+    if (adaptToMeasuredContacts_) {
+      constexpr size_t bits[] = {8, 4, 2, 1};
+      for (size_t i = 0; i < 4; ++i) {
+        if (currentObservation_.mode & bits[i]) contactLastSeen_[i] = time;
+        if ((plannedMode & bits[i]) &&
+            (contactLastSeen_[i].isZero() || (time - contactLastSeen_[i]).toSec() > 0.03)) {
+          wbcMode &= ~bits[i];
+        }
+      }
+      if (wbcMode == 0) throw std::runtime_error("No verified WBC support contacts");
+    }
+    vector_t x = wbc_->update(optimizedState, optimizedInput, measuredRbdState_, wbcMode, period.toSec());
     wbcTimer_.endTimer();
 
     vector_t torque = x.tail(leggedInterface_->getCentroidalModelInfo().actuatedDofNum);

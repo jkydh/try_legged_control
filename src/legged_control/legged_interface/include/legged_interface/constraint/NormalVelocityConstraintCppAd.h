@@ -52,13 +52,14 @@ class NormalVelocityConstraintCppAd final : public StateInputConstraint {
    * @param [in] contactPointIndex : The 3 DoF contact index.
    */
   NormalVelocityConstraintCppAd(const SwitchedModelReferenceManager& referenceManager,
-                                const EndEffectorKinematics<scalar_t>& endEffectorKinematics, size_t contactPointIndex);
+                                const EndEffectorKinematics<scalar_t>& endEffectorKinematics, size_t contactPointIndex,
+                                bool trackHorizontal = false);
 
   ~NormalVelocityConstraintCppAd() override = default;
   NormalVelocityConstraintCppAd* clone() const override { return new NormalVelocityConstraintCppAd(*this); }
 
   bool isActive(scalar_t time) const override;
-  size_t getNumConstraints(scalar_t time) const override { return 1; }
+  size_t getNumConstraints(scalar_t time) const override { return trackHorizontal_ ? 3 : 1; }
   vector_t getValue(scalar_t time, const vector_t& state, const vector_t& input, const PreComputation& preComp) const override;
   VectorFunctionLinearApproximation getLinearApproximation(scalar_t time, const vector_t& state, const vector_t& input,
                                                            const PreComputation& preComp) const override;
@@ -69,6 +70,7 @@ class NormalVelocityConstraintCppAd final : public StateInputConstraint {
   const SwitchedModelReferenceManager* referenceManagerPtr_;
   std::unique_ptr<EndEffectorLinearConstraint> eeLinearConstraintPtr_;
   const size_t contactPointIndex_;
+  const bool trackHorizontal_;
 };
 
 }  // namespace legged_robot

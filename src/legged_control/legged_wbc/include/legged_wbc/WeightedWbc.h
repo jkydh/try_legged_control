@@ -21,6 +21,7 @@ class WeightedWbc : public WbcBase {
 
  private:
   int qpMaxIterations_ = 20;
+  bool disableTorqueLimits_ = false;
   scalar_t weightSwingLeg_, weightBaseAccel_, weightContactForce_;
 };
 

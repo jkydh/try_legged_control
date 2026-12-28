@@ -22,6 +22,13 @@ TEST(HybridTorqueLimit, PreservesInRangeCommandAndItsSign) {
   EXPECT_DOUBLE_EQ(computeHybridJointTorque(0, 0, 0, 0, -7.5, 0, 0, 20).applied, -7.5);
 }
 
+TEST(HybridTorqueLimit, DistinguishesGearedKneeFromOtherJoints) {
+  EXPECT_DOUBLE_EQ(computeHybridJointTorque(1, 1, 15, 15, 15, 0, 0, 40).applied, 40);
+  EXPECT_DOUBLE_EQ(computeHybridJointTorque(-1, -1, 15, 15, -15, 0, 0, 40).applied, -40);
+  EXPECT_DOUBLE_EQ(computeHybridJointTorque(0, 0, 0, 0, 30, 0, 0, 40).applied, 30);
+  EXPECT_DOUBLE_EQ(computeHybridJointTorque(0, 0, 0, 0, 30, 0, 0, 20).applied, 20);
+}
+
 TEST(HybridTorqueLimit, IncludesEvenSmallOvershoots) {
   EXPECT_DOUBLE_EQ(computeHybridJointTorque(0, 0, 0, 0, std::nextafter(20.0, 21.0), 0, 0, 20).applied, 20);
   EXPECT_DOUBLE_EQ(computeHybridJointTorque(0, 0, 0, 0, std::nextafter(-20.0, -21.0), 0, 0, 20).applied, -20);

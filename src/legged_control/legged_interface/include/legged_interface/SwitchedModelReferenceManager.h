@@ -34,6 +34,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <ocs2_legged_robot/gait/GaitSchedule.h>
 #include <ocs2_legged_robot/gait/MotionPhaseDefinition.h>
+#include <ocs2_pinocchio_interface/PinocchioInterface.h>
+#include <array>
+#include <map>
 
 #include "legged_interface/constraint/SwingTrajectoryPlanner.h"
 
@@ -46,7 +49,9 @@ namespace legged_robot {
 class SwitchedModelReferenceManager : public ReferenceManager {
  public:
   SwitchedModelReferenceManager(std::shared_ptr<GaitSchedule> gaitSchedulePtr, std::shared_ptr<SwingTrajectoryPlanner> swingTrajectoryPtr,
-                               scalar_t terrainHeight = 0.0);
+                               scalar_t terrainHeight = 0.0, bool roboconStairs = false,
+                               const PinocchioInterface* pinocchio = nullptr,
+                               std::vector<std::string> contactNames = {});
 
   ~SwitchedModelReferenceManager() override = default;
 
@@ -57,6 +62,7 @@ class SwitchedModelReferenceManager : public ReferenceManager {
   const std::shared_ptr<GaitSchedule>& getGaitSchedule() { return gaitSchedulePtr_; }
 
   const std::shared_ptr<SwingTrajectoryPlanner>& getSwingTrajectoryPlanner() { return swingTrajectoryPtr_; }
+  bool tracksStairFootholds() const { return roboconStairs_; }
 
  protected:
   void modifyReferences(scalar_t initTime, scalar_t finalTime, const vector_t& initState, TargetTrajectories& targetTrajectories,
@@ -65,6 +71,11 @@ class SwitchedModelReferenceManager : public ReferenceManager {
   std::shared_ptr<GaitSchedule> gaitSchedulePtr_;
   std::shared_ptr<SwingTrajectoryPlanner> swingTrajectoryPtr_;
   scalar_t terrainHeight_;
+  bool roboconStairs_;
+  std::unique_ptr<PinocchioInterface> stairPinocchio_;
+  std::vector<std::string> stairContactNames_;
+  std::array<std::map<scalar_t, scalar_t>, 4> liftHeightCache_;
+  std::array<std::map<scalar_t, SwingTrajectoryPlanner::HorizontalSwing>, 4> horizontalCache_;
 };
 
 }  // namespace legged_robot

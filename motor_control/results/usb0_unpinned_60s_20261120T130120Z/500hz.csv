@@ -1,0 +1,4 @@
+joint,port,id,requested_hz,window_s,attempted,success,errors,actual_hz,rtt_mean_ms,rtt_p95_ms,rtt_p99_ms,rtt_max_ms,max_gap_ms,max_abs_feedback_torque_Nm,cycles,overruns,complete,stop_acknowledged
+RF_HAA,/dev/ttyUSB0,8,500.000000,60.000056,30000,30000,0,499.999531,0.175898,0.197541,0.204724,0.570098,2.388343,0.173086,30000,0,1,1
+RF_HFE,/dev/ttyUSB0,6,500.000000,60.000056,30000,30000,0,499.999531,0.167734,0.201328,0.202039,0.528899,2.420310,0.173086,30000,0,1,1
+RF_KFE,/dev/ttyUSB0,7,500.000000,60.000056,30000,30000,0,499.999531,0.166911,0.201349,0.202140,0.550973,2.423651,0.173086,30000,0,1,1

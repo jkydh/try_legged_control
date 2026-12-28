@@ -3,6 +3,8 @@
 /devel/
 /install/
 /logs/
+/Testing/
+/motor_control/build/
 /build_isolated/
 /devel_isolated/
 /install_isolated/

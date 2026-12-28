@@ -7,6 +7,8 @@
 #include <ocs2_core/Types.h>
 #include <ocs2_core/misc/LoadData.h>
 #include <ocs2_robotic_tools/common/RotationTransforms.h>
+#include <std_msgs/Float64.h>
+#include <cmath>
 
 using namespace legged;
 
@@ -106,6 +108,18 @@ int main(int argc, char** argv) {
   loadData::loadCppDataType(referenceFile, "targetRotationVelocity", TARGET_ROTATION_VELOCITY);
   loadData::loadCppDataType(referenceFile, "targetDisplacementVelocity", TARGET_DISPLACEMENT_VELOCITY);
   loadData::loadCppDataType(taskFile, "mpc.timeHorizon", TIME_TO_TARGET);
+
+  ::ros::NodeHandle privateNode("~");
+  bool allowHeightOverride = false;
+  privateNode.param("allow_stair_height_override", allowHeightOverride, false);
+  ::ros::Subscriber stairHeightSub;
+  if (allowHeightOverride) {
+    boost::function<void(const std_msgs::Float64::ConstPtr&)> heightCallback =
+        [](const std_msgs::Float64::ConstPtr& msg) {
+          if (std::isfinite(msg->data) && msg->data >= 0.18 && msg->data <= 0.45) COM_HEIGHT = msg->data;
+        };
+    stairHeightSub = nodeHandle.subscribe("/colt_stair_base_height", 1, heightCallback);
+  }
 
   TargetTrajectoriesPublisher target_pose_command(nodeHandle, robotName, &goalToTargetTrajectories, &cmdVelToTargetTrajectories);
 

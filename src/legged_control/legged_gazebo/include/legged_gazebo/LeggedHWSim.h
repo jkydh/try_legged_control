@@ -38,6 +38,7 @@
 #pragma once
 
 #include <deque>
+#include <atomic>
 #include <unordered_map>
 
 #include <gazebo_ros_control/default_robot_hw_sim.h>
@@ -94,6 +95,11 @@ class LeggedHWSim : public gazebo_ros_control::DefaultRobotHWSim {
   std::unordered_map<std::string, bool> name2contact_;
 
   double delay_{};
+  bool disableEffortLimits_ = false;
+  std::atomic<bool> abortEffortMonitoring_{false};
+  double abortEffortThreshold_ = 0.0;
+  ros::Subscriber abortEffortSubscriber_;
+  gazebo::physics::WorldPtr world_;
   bool firstRead_ = true;
   legged_gazebo::TorqueDiagnostics torqueAudit_;
   std::unique_ptr<realtime_tools::RealtimePublisher<legged_gazebo::TorqueDiagnostics>> torquePublisher_;

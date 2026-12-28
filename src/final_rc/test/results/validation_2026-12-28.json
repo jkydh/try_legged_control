@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-28",
+  "passed": true,
+  "reference_height_m": 0.247,
+  "torque_limits_nm": {
+    "HAA": 20,
+    "HFE": 20,
+    "KFE": 40
+  },
+  "external_signed_reduction": {
+    "HAA": 1,
+    "HFE": 1,
+    "KFE": -2
+  },
+  "wbc_joint_velocity_gain": 1.5,
+  "standup_minimum_height_m": 0.207,
+  "simulations_closed": true,
+  "integration_cases_passed": 8,
+  "torque_limiter_tests_passed": 5,
+  "motor_unit_suite_passed": true,
+  "motor_pty_tests_passed": 11,
+  "model_sha256": "6ba170f51651d9e8a893939d6dac1efe6891fe163e08b1ddf415eba0484628ad",
+  "task_sha256": "3605e35e6f496753f7ee1002afab1849cefc9425b0b5c6876f2973c66bef3e61",
+  "reference_sha256": "7d609c4b4e0b505930ca6e7445022fc8c3dfcc30732074b52e174fad0fbb2f49",
+  "modes": {
+    "cheater": {
+      "standing_actual_height_range_m": [
+        0.2425360465160497,
+        0.24261344538190074
+      ],
+      "forward_008_m": 0.9331022302660902,
+      "forward_015_m": 1.7253640466308344,
+      "peak_haa_hfe_applied_nm": 12.6906559135336,
+      "peak_kfe_applied_nm": 22.634261199355976,
+      "saturation_count": 0,
+      "full_rate_samples": 132291,
+      "cases": {
+        "008": "src/final_rc/test/results/cheater_008.json",
+        "015": "src/final_rc/test/results/cheater_015.json",
+        "interrupt": "src/final_rc/test/results/cheater_interrupt.json",
+        "timeout": "src/final_rc/test/results/cheater_timeout.json"
+      }
+    },
+    "kalman": {
+      "standing_actual_height_range_m": [
+        0.24263957907497802,
+        0.24272746252870128
+      ],
+      "forward_008_m": 1.0095362918558222,
+      "forward_015_m": 1.8928912219181695,
+      "peak_haa_hfe_applied_nm": 15.201842490812096,
+      "peak_kfe_applied_nm": 26.99551424715984,
+      "saturation_count": 0,
+      "full_rate_samples": 132412,
+      "cases": {
+        "008": "src/final_rc/test/results/kalman_008.json",
+        "015": "src/final_rc/test/results/kalman_015.json",
+        "interrupt": "src/final_rc/test/results/kalman_interrupt.json",
+        "timeout": "src/final_rc/test/results/kalman_timeout.json"
+      }
+    }
+  }
+}

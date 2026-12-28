@@ -119,7 +119,8 @@ void LeggedInterface::setupOptimalControlProblem(const std::string& taskFile, co
     problemPtr_->equalityConstraintPtr->add(footName + "_zeroVelocity", getZeroVelocityConstraint(*eeKinematicsPtr, i));
     problemPtr_->equalityConstraintPtr->add(
         footName + "_normalVelocity",
-        std::unique_ptr<StateInputConstraint>(new NormalVelocityConstraintCppAd(*referenceManagerPtr_, *eeKinematicsPtr, i)));
+        std::unique_ptr<StateInputConstraint>(new NormalVelocityConstraintCppAd(
+            *referenceManagerPtr_, *eeKinematicsPtr, i, referenceManagerPtr_->tracksStairFootholds())));
   }
 
   // Self-collision avoidance constraint
@@ -162,8 +163,11 @@ void LeggedInterface::setupReferenceManager(const std::string& taskFile, const s
   boost::property_tree::ptree settings;
   boost::property_tree::read_info(taskFile, settings);
   const scalar_t terrainHeight = settings.get<scalar_t>("swing_trajectory_config.terrainHeight", 0.0);
-  referenceManagerPtr_ =
-      std::make_shared<SwitchedModelReferenceManager>(loadGaitSchedule(referenceFile, verbose), std::move(swingTrajectoryPlanner), terrainHeight);
+  const bool roboconStairs = settings.get<bool>("swing_trajectory_config.roboconStairs", false);
+  if (roboconStairs) swingTrajectoryPlanner->enableHorizontalTracking();
+  referenceManagerPtr_ = std::make_shared<SwitchedModelReferenceManager>(
+      loadGaitSchedule(referenceFile, verbose), std::move(swingTrajectoryPlanner), terrainHeight, roboconStairs,
+      pinocchioInterfacePtr_.get(), modelSettings_.contactNames3DoF);
 }
 
 /******************************************************************************************************/

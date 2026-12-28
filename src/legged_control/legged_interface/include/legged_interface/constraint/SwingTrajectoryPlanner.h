@@ -37,6 +37,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace ocs2 {
 namespace legged_robot {
 
+using vector2_t = Eigen::Matrix<scalar_t, 2, 1>;
+
 class SwingTrajectoryPlanner {
  public:
   struct Config {
@@ -59,6 +61,15 @@ class SwingTrajectoryPlanner {
   scalar_t getZvelocityConstraint(size_t leg, scalar_t time) const;
 
   scalar_t getZpositionConstraint(size_t leg, scalar_t time) const;
+
+  struct HorizontalSwing {
+    scalar_t startTime = 0.0, endTime = 1.0;
+    vector2_t start = vector2_t::Zero(), end = vector2_t::Zero();
+  };
+  void setHorizontalTrajectories(const feet_array_t<std::vector<HorizontalSwing>>& trajectories);
+  void enableHorizontalTracking() { trackHorizontal_ = true; }
+  std::pair<vector2_t, vector2_t> getHorizontalReference(size_t leg, scalar_t time) const;
+  bool tracksHorizontal() const { return trackHorizontal_; }
 
  private:
   /**
@@ -105,6 +116,8 @@ class SwingTrajectoryPlanner {
 
   const Config config_;
   const size_t numFeet_;
+  bool trackHorizontal_ = false;
+  feet_array_t<std::vector<HorizontalSwing>> horizontalTrajectories_;
 
   feet_array_t<std::vector<SplineCpg>> feetHeightTrajectories_;
   feet_array_t<std::vector<scalar_t>> feetHeightTrajectoriesEvents_;

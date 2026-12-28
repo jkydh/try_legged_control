@@ -1,0 +1,15 @@
+# name,port,id,direction,external_reduction
+# KFE: motor output turns twice per joint turn, with reversed direction.
+# Encoder zero offsets are not calibrated by this mapping.
+LF_HAA,/dev/ttyUSB0,2,1,1
+LF_HFE,/dev/ttyUSB0,0,1,1
+LF_KFE,/dev/ttyUSB0,1,-1,2
+LH_HAA,/dev/ttyUSB1,5,1,1
+LH_HFE,/dev/ttyUSB1,3,1,1
+LH_KFE,/dev/ttyUSB1,4,-1,2
+RF_HAA,/dev/ttyUSB2,8,1,1
+RF_HFE,/dev/ttyUSB2,6,1,1
+RF_KFE,/dev/ttyUSB2,7,-1,2
+RH_HAA,/dev/ttyUSB3,11,1,1
+RH_HFE,/dev/ttyUSB3,9,1,1
+RH_KFE,/dev/ttyUSB3,10,-1,2

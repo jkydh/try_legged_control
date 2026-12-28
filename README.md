@@ -1,12 +1,27 @@
-# Colt / legged_control
+# final_rc / legged_control
 
 SolidWorks 四足模型接入 ROS Noetic、Gazebo、OCS2 SQP MPC 和 Weighted WBC。
 当前默认流程：**打开 Gazebo → 无动力自然趴下 → 手动启动控制器 → 平滑起立 → MPC + WBC 保持站立**。
 站稳后可以执行下文的 **trot 前进**，默认不会自动开始行走。
 
 起立入口使用 legged_control 原有的 `/controller_manager/switch_controller` 服务。
-原项目没有独立的趴姿恢复指令，因此本项目在 Colt 控制器启动阶段新增关节 PD 起立过渡；起立完成后才交接 MPC + WBC。
+原项目没有独立的趴姿恢复指令，因此本项目在 final_rc 控制器启动阶段新增关节 PD 起立过渡；起立完成后才交接 MPC + WBC。
 这不是 MPC 直接从任意倒地姿态恢复，也不支持侧翻、倒扣后的自动翻身。
+
+## 代码入口
+
+| 路径 | 内容 |
+|---|---|
+| `src/final_rc/` | 当前机器人模型、独立 MPC/WBC 参数、仿真启动、站立/trot 脚本及验收结果 |
+| `src/legged_control/` | ROS 控制器、状态估计、MPC 接口、WBC 和 Gazebo 执行限幅 |
+| `motor_control/` | 独立串口调试工具、官方电机 SDK、反向 2:1 配置及离线测试 |
+| `Imu_test/` | H30 IMU 串口读取与测试；ROS 驱动位于 `legged_hw` |
+| `ROBOCON2027.xml` | 已有 MuJoCo 场景资源，引用的 `terrain.png` 尚未随工作目录提供，不属于默认 Gazebo 站立/trot 流程 |
+| `problem.md` | 历史问题、模型迁移和调试记录 |
+
+当前运行入口统一使用 `final_rc`；旧 `src/colt` 包已由新模型替换。OCS2、Pinocchio、hpp-fcl 等依赖源码继续随仓库保留。
+已有台阶实验接口保留，默认流程不开启；本次整机验收覆盖平地站立和直线 trot。
+编译目录与临时日志不纳入版本控制；官方 SDK 的预编译库及许可证属于串口工具的必要依赖，保留在 `motor_control/third_party/`。
 
 ## 自测指令流程
 
@@ -20,11 +35,11 @@ SolidWorks 四足模型接入 ROS Noetic、Gazebo、OCS2 SQP MPC 和 Weighted WB
 cd /home/ydh/Desktop/try_legged_control
 source /opt/ros/noetic/setup.bash
 source devel/setup.bash
-rospack find colt
+rospack find final_rc
 rospack find legged_controllers
-catkin build legged_interface legged_gazebo legged_estimation legged_wbc legged_controllers colt --no-deps -j2 -p1
+catkin build legged_interface legged_gazebo legged_estimation legged_wbc legged_controllers final_rc --no-deps -j2 -p1
 source devel/setup.bash
-check_urdf src/colt/urdf/colt.urdf
+check_urdf src/final_rc/urdf/final_rc.urdf
 ```
 
 包路径应指向本工作空间；编译不能有 failed/abandoned；URDF 应成功解析，根 link 为 `base`。
@@ -33,13 +48,13 @@ check_urdf src/colt/urdf/colt.urdf
 ### 2. 终端 A：打开 Gazebo，等待自然趴下
 
 ```bash
-roslaunch colt mpc.launch cheater:=true
+roslaunch final_rc mpc.launch cheater:=true
 ```
 
 没有图形界面时，将上面一条替换为（不要同时运行两条）：
 
 ```bash
-roslaunch colt mpc.launch cheater:=true gui:=false
+roslaunch final_rc mpc.launch cheater:=true gui:=false
 ```
 
 默认 `start_control:=false`，不会自动起立。
@@ -49,10 +64,10 @@ roslaunch colt mpc.launch cheater:=true gui:=false
 等待终端 A 出现：
 
 ```text
-Colt ready and unpowered; start controllers/legged_cheater_controller via /controller_manager/switch_controller to stand up
+final_rc ready and unpowered; start controllers/legged_cheater_controller via /controller_manager/switch_controller to stand up
 ```
 
-再观察几秒，确认机器人已自然趴稳，尚未起立。此时 `colt_bringup` 正常退出属于预期，Gazebo 继续运行。
+再观察几秒，确认机器人已自然趴稳，尚未起立。此时 `final_rc_bringup` 正常退出属于预期，Gazebo 继续运行。
 
 ### 3. 终端 B：检查等待起立状态
 
@@ -61,7 +76,7 @@ cd /home/ydh/Desktop/try_legged_control
 source /opt/ros/noetic/setup.bash
 source devel/setup.bash
 rosservice call /controller_manager/list_controllers
-rosservice call /gazebo/get_model_state "{model_name: 'colt', relative_entity_name: 'world'}"
+rosservice call /gazebo/get_model_state "{model_name: 'final_rc', relative_entity_name: 'world'}"
 rostopic echo -n 1 /joint_states
 ```
 
@@ -69,7 +84,7 @@ rostopic echo -n 1 /joint_states
 
 - `controllers/joint_state_controller` 为 `running`。
 - `controllers/legged_cheater_controller` 已加载但尚未启动，通常为 `initialized`（曾停用时也可能为 `stopped`）。
-- Gazebo 返回 `success: True`，机身实际高度明显低于 0.284 m，机器人处于自然落稳的低姿态。
+- Gazebo 返回 `success: True`，机身实际高度明显低于 0.247 m，机器人处于自然落稳的低姿态。
 - 关节主动输出力矩接近 0；此时 MPC 尚未运行，没有 MPC observation 是正常现象。
 
 ### 4. 终端 B：使用原生控制器切换命令起立
@@ -97,6 +112,8 @@ Initial policy has been received.
 
 机器人先用约 5 秒的平滑关节轨迹从当前姿态展开到站立目标。
 达到关节误差、机身高度和倾角要求并持续稳定 0.5 秒后，才启用 MPC + WBC；过渡超过 10 秒仍未就绪会停止并报错。
+当前交接条件为：最大关节误差小于 0.15 rad、机身高度大于 0.207 m、俯仰和侧倾均小于 0.25 rad。
+`task.info/standup/minimumHeight` 是考虑 PD 重力下沉的交接下限，站立参考高度仍为 0.247 m。
 起立动作依靠关节力矩，不会通过修改 Gazebo 位姿把机器人抬起来。
 
 ### 5. 终端 B：检查站立结果
@@ -107,12 +124,12 @@ Initial policy has been received.
 rosservice call /controller_manager/list_controllers
 rostopic echo -n 1 /legged_robot_mpc_observation
 rostopic echo -n 1 /joint_states
-rosservice call /gazebo/get_model_state "{model_name: 'colt', relative_entity_name: 'world'}"
+rosservice call /gazebo/get_model_state "{model_name: 'final_rc', relative_entity_name: 'world'}"
 ```
 
 预期关节状态控制器和所选 legged 控制器均为 `running`。
 MPC 的 `state.value`、`input.value` 各有 24 项且无 `nan/inf`；`state.value[8]` 是估计基座高度，`[10]`、`[11]` 是俯仰和侧倾角（rad）。
-估计高度与 Gazebo 返回的 `pose.position.z` 都应接近 0.284 m，稳定四足接触模式通常为 15，关节最终输出力矩不超过 20 N·m。
+估计高度与 Gazebo 返回的 `pose.position.z` 都应接近 0.247 m，稳定四足接触模式通常为 15，HAA/HFE 最终输出力矩不超过 20 N·m，KFE 不超过 40 N·m。
 
 可检查数据连续性，观察几秒后 `Ctrl+C` 结束这条检查：
 
@@ -135,7 +152,7 @@ from gazebo_msgs.srv import GetModelState
 from ocs2_msgs.msg import mpc_observation
 from sensor_msgs.msg import JointState
 
-rospy.init_node('colt_standing_check', anonymous=True)
+rospy.init_node('final_rc_standing_check', anonymous=True)
 samples = []
 effort = [0.0]
 errors = []
@@ -160,6 +177,8 @@ def joint_state(msg):
     if not all(math.isfinite(v) for v in msg.position + msg.velocity + msg.effort):
         errors.append('JointState contains NaN or Inf')
         return
+    if any(abs(v) > (40.0 if n.endswith('_KFE') else 20.0) + 1e-9 for n, v in zip(msg.name, msg.effort)):
+        errors.append('Per-joint torque limit exceeded: HAA/HFE 20 Nm, KFE 40 Nm')
     effort[0] = max(effort[0], max(abs(v) for v in msg.effort))
 
 
@@ -177,16 +196,16 @@ try:
     assert data and data[-1][0] - data[0][0] >= 20.0, 'Insufficient data: 20 simulation seconds required'
     assert all(0.20 < s[1] < 0.35 and max(abs(s[2]), abs(s[3])) < 0.15 for s in data), 'Startup height/attitude out of range'
     steady = [s for s in data if s[0] >= data[-1][0] - 5.0]
-    assert all(0.27 < s[1] < 0.30 and max(abs(s[2]), abs(s[3])) < 0.05 for s in steady), 'Standing height/attitude not settled'
-    assert 0.0 < effort[0] <= 20.0 + 1e-9, 'No joint effort received, or effort exceeds 20 Nm'
+    assert all(0.235 < s[1] < 0.26 and max(abs(s[2]), abs(s[3])) < 0.05 for s in steady), 'Standing height/attitude not settled'
+    assert 0.0 < effort[0] <= 40.0 + 1e-9, 'No joint effort received, or effort exceeds 40 Nm'
     rospy.wait_for_service('/controller_manager/list_controllers', timeout=5.0)
     controllers = rospy.ServiceProxy('/controller_manager/list_controllers', ListControllers)().controller
     running = {c.name for c in controllers if c.state == 'running'}
-    expected = 'controllers/legged_cheater_controller' if rospy.get_param('/colt_bringup/cheater') else 'controllers/legged_controller'
+    expected = 'controllers/legged_cheater_controller' if rospy.get_param('/final_rc_bringup/cheater') else 'controllers/legged_controller'
     assert expected in running and 'controllers/joint_state_controller' in running, 'Expected controllers are not running'
     rospy.wait_for_service('/gazebo/get_model_state', timeout=5.0)
-    actual = rospy.ServiceProxy('/gazebo/get_model_state', GetModelState)('colt', 'world')
-    assert actual.success and 0.27 < actual.pose.position.z < 0.30, 'Gazebo actual body height out of range'
+    actual = rospy.ServiceProxy('/gazebo/get_model_state', GetModelState)('final_rc', 'world')
+    assert actual.success and 0.235 < actual.pose.position.z < 0.26, 'Gazebo actual body height out of range'
     print('PASS: 20 simulated seconds of standing')
     print('Last 5 s estimated height: %.6f .. %.6f m' % (min(s[1] for s in steady), max(s[1] for s in steady)))
     print('Gazebo actual height: %.6f m' % actual.pose.position.z)
@@ -216,10 +235,10 @@ rosservice call /gazebo/pause_physics "{}"
 确认第一轮已完全退出。终端 A：
 
 ```bash
-roslaunch colt mpc.launch cheater:=false
+roslaunch final_rc mpc.launch cheater:=false
 ```
 
-无界面时加 `gui:=false`。等待 `Colt ready and unpowered`，观察自然趴稳。
+无界面时加 `gui:=false`。等待 `final_rc ready and unpowered`，观察自然趴稳。
 终端 B 检查 `controllers/legged_controller` 已加载且为 `initialized` 或 `stopped`，然后执行：
 
 ```bash
@@ -258,14 +277,14 @@ timeout: 5.0"
 保持终端 A 的 Gazebo 运行，在已加载工作空间环境的终端 B 执行：
 
 ```bash
-rosrun colt trot_forward.py --speed 0.08 --duration 10
+rosrun final_rc trot_forward.py --speed 0.08 --duration 10
 ```
 
 `--duration` 是匀速段的仿真秒数，`--speed` 单位为 m/s，沿机器人当前朝向前进。
 脚本依次完成：
 
 1. 等待 `/legged_robot_mpc_ready` 为真，并连续检测 2 秒稳定四足站立。
-2. 调用 `/colt_gait/set_trot` 切换 trot，以零速度等待 2 秒，让新步态在当前 MPC 预测区间之后生效。
+2. 调用 `/final_rc_gait/set_trot` 切换 trot，以零速度等待 2 秒，让新步态在当前 MPC 预测区间之后生效。
 3. 用默认 2 秒从零加速到 0.08 m/s，再保持 10 秒。
 4. 用 2 秒减速到零，再保持零速度 2 秒。
 5. 切换回 stance，继续发送零速度 3 秒，检查站立和速度收敛后退出。
@@ -277,7 +296,7 @@ rosrun colt trot_forward.py --speed 0.08 --duration 10
 参数示例：
 
 ```bash
-rosrun colt trot_forward.py --speed 0.10 --duration 15 --ramp 3
+rosrun final_rc trot_forward.py --speed 0.10 --duration 15 --ramp 10
 ```
 
 当前脚本限制速度为 `(0, 0.15] m/s`、加减速时间不小于 1 秒；默认等待站稳的墙上超时为 120 秒。
@@ -288,7 +307,7 @@ rosrun colt trot_forward.py --speed 0.10 --duration 15 --ramp 3
 ### 控制方式与步态参数
 
 行走继续使用状态估计 → SQP MPC → Weighted WBC → 混合关节接口，无需另一个关节轨迹控制器。
-起立阶段的 PD 逻辑和目标站姿保持原样。
+起立阶段使用上述 PD 过渡与 final_rc 的名义站姿。
 
 | 项目 | 当前配置 |
 |---|---|
@@ -296,19 +315,20 @@ rosrun colt trot_forward.py --speed 0.10 --duration 15 --ramp 3
 | 周期 | 0.6 秒，每个对角支撑相位 0.3 秒；无主动腾空相位 |
 | 摆腿抬高 | 相对接触位置 0.04 m |
 | 地面与足端坐标 | 物理地面 z=0；足端坐标在球心，接触目标高度为 0.019 m |
-| 目标机身高度 | 0.284 m |
+| 目标机身高度 | 0.247 m |
 | 速度命令频率 / 超时 | 脚本约 20 Hz；0.5 秒仿真时间无新指令则请求零速度 |
+| WBC 关节速度反馈增益 | 1.5（`task.info/wbc/jointVelocityGain`），起立 PD 的 Kd 单独配置 |
 
-步态周期来自 `legged_controllers/config/colt/gait.info`，服务直接读取该文件，没有在脚本中复制一份周期。
+步态周期来自 `final_rc/config/gait.info`，服务直接读取该文件，没有在脚本中复制一份周期。
 `task.info/swing_trajectory_config/terrainHeight` 表示接触时足端坐标的高度；这里包含 0.019 m 球半径，不是把 Gazebo 地面抬高。
-只有 Colt 配置使用该偏移，未配置时其他机器人仍使用原来的零高度。
+该偏移来自 final_rc 的足端球半径，未配置偏移的其他机器人仍使用原来的零高度。
 
 ### 使用原生接口手动控制
 
 也可以在站稳后手动切换步态并持续发送速度；与上面的脚本二选一。
 
 ```bash
-rosservice call /colt_gait/set_trot "data: true"
+rosservice call /final_rc_gait/set_trot "data: true"
 rostopic pub -r 20 /cmd_vel geometry_msgs/Twist "{linear: {x: 0.08, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}"
 ```
 
@@ -316,7 +336,7 @@ rostopic pub -r 20 /cmd_vel geometry_msgs/Twist "{linear: {x: 0.08, y: 0.0, z: 0
 等待约 2 秒仿真时间，再执行：
 
 ```bash
-rosservice call /colt_gait/set_trot "data: false"
+rosservice call /final_rc_gait/set_trot "data: false"
 ```
 
 步态服务返回成功仅表示模板已发送，约一个 MPC 预测时域后才开始生效。
@@ -325,31 +345,32 @@ rosservice call /colt_gait/set_trot "data: false"
 
 ### 自动化仿真验收
 
-`src/colt/test/trot_integration.py` 会发送控制指令，检查真实 Gazebo 位移、两组对角支撑、四足离地、
-状态有限性、姿态、20 N·m 瞬时力矩限制和结束后的站立状态。
+`src/final_rc/test/trot_integration.py` 会发送控制指令，先验证 20 秒稳定站立，再检查真实 Gazebo 位移、两组对角支撑、四足离地、
+状态有限性、姿态、按关节区分的瞬时力矩限制（HAA/HFE 20、KFE 40 N·m）和结束后的站立状态。
 同时读取 `/torque_diagnostics`：其峰值在每次执行更新时累计，约 100 Hz 发布，避免仅用 100 Hz 关节状态采样漏检瞬态。
 在新启动且已自然趴稳的仿真中，终端 B 执行以下命令；它会代替上文的手动起立命令，并运行一轮前进：
 
 ```bash
-python3 -B src/colt/test/trot_integration.py --start-controller --speed 0.08 --duration 10
+python3 -B src/final_rc/test/trot_integration.py --start-controller --speed 0.08 --duration 10
 ```
 
 若已经起立，去掉 `--start-controller`。不要同时运行前进脚本或原生速度命令。
 测试末尾应输出 `PASS: trot forward ...`。中断与速度源丢失也可分别验证：
 
 ```bash
-python3 -B src/colt/test/trot_integration.py --speed 0.10 --duration 10 --interrupt-after 9
-python3 -B src/colt/test/trot_integration.py --speed 0.08 --duration 10 --kill-after 9
+python3 -B src/final_rc/test/trot_integration.py --speed 0.10 --duration 10 --interrupt-after 9
+python3 -B src/final_rc/test/trot_integration.py --speed 0.08 --duration 10 --kill-after 9
 ```
 
 第二条会强制结束它自己启动的前进脚本，检查速度超时已请求零速度，再主动切回 stance。
 更换估计模式时，先完整关闭本轮仿真，再用 `cheater:=false` 重新启动并重复验收。
 
-### 20 N·m 瞬时力矩保护
+### 关节侧瞬时力矩保护：HAA/HFE 20，KFE 40 N·m
 
-当前所有 12 个关节的最终驱动力矩硬限制为 **±20 N·m**，包括起立、行走、步态切换和停车。
-该限制针对电机执行指令，不是地面接触冲击产生的全部被动机械载荷。
+当前 8 个 HAA/HFE 关节的最终驱动力矩硬限制为 **±20 N·m**，4 个 KFE 为 **±40 N·m**，覆盖起立、行走、步态切换和停车。
+该限制针对关节侧最终驱动指令，不包含地面接触冲击产生的全部被动机械载荷。KFE 的 40 N·m 按理想 2:1 减速对应电机输出轴 20 N·m。
 
+以下尖峰数据为旧 Colt 的历史复现，用于解释限幅设计；final_rc 的本轮结果见文末。
 旧配置达到 30 N·m 的代码原因包括：URDF 和 WBC 本身允许 30 N·m；起立 PD 不经过 WBC；
 WBC 只约束前馈力矩，而执行端还会叠加速度反馈力矩。
 在保留旧起立参数、但已经启用 20 N·m 硬保护的复测中，右后髋部 HAA 在起立后约 0.37 秒出现
@@ -360,9 +381,9 @@ WBC 只约束前馈力矩，而执行端还会叠加速度反馈力矩。
 
 当前保护分三层：
 
-- `colt.urdf` 的 12 个驱动关节 `effort=20`。
-- WBC 为速度反馈预留力矩预算，约束 `−20 ≤ τ前馈 + τ速度反馈 ≤ 20`；保留原有名义前馈动力学和反馈作用。
-- `LeggedHWSim` 在发送命令前，再对 **位置 PD + 速度 PD + 前馈之和** 限幅，取 URDF 与 `gazebo/effort_limit` 中更小的值；非有限请求输出零力矩。
+- `final_rc.urdf` 的 HAA/HFE `effort=20`，KFE `effort=40`。
+- WBC 为速度反馈预留力矩预算，约束 `−L ≤ τ前馈 + τ速度反馈 ≤ L`（HAA/HFE 的 L=20，KFE 的 L=40）；保留原有名义前馈动力学和反馈作用。
+- `LeggedHWSim` 在发送命令前，再对 **位置 PD + 速度 PD + 前馈之和** 限幅，取各关节 URDF 上限与 `gazebo/effort_limit=40` 中更小的值（因此 HAA/HFE 仍为 20）；非有限请求输出零力矩。
 
 查看诊断：
 
@@ -371,132 +392,118 @@ rostopic echo -n 1 /torque_diagnostics
 ```
 
 `requested_effort` 是限幅前请求，`applied_effort` 是最终发送值，`measured_effort` 是 Gazebo 执行反馈。
-`peak_applied_effort`、`peak_measured_effort` 从本轮仿真初始化开始逐执行周期累计，均不得超过 20 N·m。
+`peak_applied_effort`、`peak_measured_effort` 从本轮仿真初始化开始逐执行周期累计，必须分别不超过该关节的 `limit`（20 或 40 N·m）。
 `saturation_count` 统计发生最终限幅的次数；`peak_phase` 为 0（未驱动）、1（起立 PD）、2（MPC/WBC），
 `peak_time`、`peak_position_term`、`peak_velocity_term`、`peak_feedforward` 对应各关节最大请求时刻。
 已有模型实例不会自动更新 URDF 限制；修改后需重新编译并完整退出、重新启动仿真。
 
-执行端限幅有独立边界测试，覆盖正负叠加超限、极小超限、正常命令和非有限命令输出零：
+执行端限幅有独立边界测试，覆盖正负叠加超限、极小超限、20/40 N·m 区分、正常命令和非有限命令输出零：
 
 ```bash
 catkin build legged_gazebo --no-deps -j2 -p1 --make-args legged_torque_limit_test
 rosrun legged_gazebo legged_torque_limit_test
 ```
 
-### 20 N·m 配置复测结果（当前）
+### final_rc 模型迁移与验收
 
-最终起立参数为 5 秒、Kp=40、Kd=1.5。真值和 Kalman 模式分别通过 0.08 / 0.15 m/s 前进、
-Ctrl+C 中断和速度源丢失后停车，共 8 项仿真验收；两种模式各从无动力趴姿完成一次起立。
+新模型使用独立的 `src/final_rc/config/{task,reference,gait}.info`，不再读取旧 Colt 配置。
+新 URDF 的大腿、小腿长度均约 0.20 m；质量总和为 10.65607088 kg。
+根据指定高度重新计算名义关节角 `[0, 0.77238263, -1.54476526]` rad 时，足球最低点落在 z=0 对应的基座高度约为
+`0.20*cos(0.77238263) + 0.20*cos(-0.77238263) - 0.0585 + 0.019 = 0.247 m`。
+参考高度设为 **0.247 m**，不再使用旧模型的 0.284 m；前进脚本及验收窗口同步为 0.235–0.26 m。
 
-| 估计模式 | 所有执行周期累计输出峰值 / N·m | Gazebo 执行反馈峰值 / N·m | 最终限幅次数 |
-|---|---|---|---|
-| 真值 | 16.3984 | 16.3984 | 0 |
-| Kalman | 19.2565 | 19.2565 | 0 |
-
-累计检查 188760 个执行周期，没有出现最终输出超过 20 N·m，也没有依靠持续限幅完成动作。
-0.08 m/s 指令含加减速时，真值 / Kalman 实际前进约 0.9634 / 1.0226 m；
-0.15 m/s 时约 1.7449 / 1.8692 m。各项结束均回到四足站立。
-执行端的 4 项边界单元测试全部通过。复测使用相同动力学模型的 CppAD 缓存，正式配置仍强制重编译。
-仿真已关闭，根因复现数据和逐关节峰值见 [torque_limit_validation_2026-10-29.json](src/colt/test/results/torque_limit_validation_2026-10-29.json)。
-
-### 2026-10-29 首轮仿真验证记录（历史，旧 30 N·m 配置）
-
-以下记录保留用于追溯，不是当前 20 N·m 配置的验收结果。旧配置允许 30 N·m，现已停用。
-
-相关包编译通过。两种估计模式均从无动力趴姿手动起立，然后验证 trot 前进、减速与回到 stance。
-下表的匀速段均为 10 秒、加减速各 2 秒，实际位移包含加减速段，来自 Gazebo 世界坐标下的真实位姿。
-
-| 估计模式 | 指令速度 / m/s | 实际前进 / m | 横向偏移 / m | 最大俯仰或侧倾 / rad | 结束实际高度 / m |
-|---|---|---|---|---|---|
-| 真值 | 0.08 | 0.9478 | −0.0060 | 0.01035 | 0.28513 |
-| 真值 | 0.15 | 1.7435 | −0.0073 | 0.00943 | 0.28529 |
-| Kalman | 0.08 | 1.0038 | −0.0085 | 0.01034 | 0.28499 |
-| Kalman | 0.15 | 1.8694 | −0.0013 | 0.00982 | 0.28515 |
-
-四项均检查到实际接触模式 9、6 交替，四足球心最大高度约 0.0585–0.0589 m，结束为模式 15，
-最终实际水平速度小于 0.0003 m/s，状态均有限且关节力矩未超过 30 N·m。
-个别瞬态达到 30 N·m 限幅，不能据此推断实机驱动力有余量；Kalman 的估计位移也不等同于实际位移。
-
-另外通过了真值模式下的两项异常路径测试：0.10 m/s 行走中发送 Ctrl+C 后平滑减速并站立；
-0.08 m/s 行走中强制结束速度发布程序后，检测到超时零速度目标，再通过步态服务恢复 stance。
-全部测试已关闭仿真。数值记录保存于 [trot_validation_2026-10-29.json](src/colt/test/results/trot_validation_2026-10-29.json)。
+旧 Colt 的站立、位移和力矩测试数据不能作为 final_rc 的通过依据。新模型的本次验证结果见下文更新记录。
 
 ## 模型和参数约定
 
 | 对象 | 当前约定 |
 |---|---|
-| URDF | `src/colt/urdf/colt.urdf`，Gazebo 与 MPC 使用同一文件 |
-| 基座 / IMU link | `base` / `base_imu` |
+| URDF | `src/final_rc/urdf/final_rc.urdf`，Gazebo 与 MPC 使用同一文件 |
+| 基座 / IMU link | `base` / `base_imu`（由新导出名称适配） |
 | 驱动关节向量 | LF、LH、RF、RH，每条腿 HAA、HFE、KFE |
 | 接触力与足端向量 | LF、RF、LH、RH，足端 link 为 `*_FOOT` |
 | 足端固定关节 | `*_foot_fixed`，与足端 link 分开命名 |
 | 生成时低姿态 | 基座高度 0.08 m，每条腿 `[0, 1.4, -2.6]` rad，随后无动力自然落稳 |
-| 起立目标关节角 | 每条腿 `[0, 0.72, -1.44]` rad |
+| 起立目标关节角 | 每条腿 `[0, 0.77238263, -1.54476526]` rad |
 | 起立过渡 | 5 秒平滑关节 PD（Kp=40、Kd=1.5）；姿态稳定 0.5 秒后交接 MPC + WBC |
-| 基座参考高度 | 0.284 m，`reference.info` 的 `comHeight` 实际作用于基座原点 |
-| 足端半径 / 最终力矩上限 | 0.019 m / 20 N·m（与 URDF 和执行端一致） |
-| CppAD 模型目录 | `/tmp/legged_control/colt_v1` |
+| 基座参考高度 | 0.247 m，`src/final_rc/config/reference.info` 的 `comHeight` 实际作用于基座原点 |
+| 足端半径 / 最终力矩上限 | 0.019 m / HAA、HFE 20 N·m；KFE 40 N·m（与 URDF 和执行端一致） |
+| CppAD 模型目录 | `/tmp/legged_control/final_rc_v1` |
 
-质量、惯量、几何和驱动关节坐标轴保留导出数据；基座、IMU、足端标识已适配，网格文件名保持原样。
+质量、惯量、几何和驱动关节坐标轴保留导出数据；基座 `baselink → base`、IMU `imu_Link → base_imu`、足端 `C_*_FOOT → *_FOOT` 已适配控制器和 TF；网格文件名保持原样。
 Gazebo IMU 句柄和采样 link 均为 `base_imu`；保留 CAD 中相对基座的 0.0215 m 安装偏移。估计器没有补偿该平移偏移，动态运动前需进一步评估。
 控制器按 Pinocchio 实际广义坐标索引获取关节句柄，不再假定硬件句柄的排列顺序。
 Gazebo 对有限位转动关节直接读取实际角度分支，避免深度弯曲时反馈多出 `2π`、导致起立 PD 选错转向。
 
-参数入口：
+参数入口（均使用 final_rc 新模型）：
 
-- `src/colt/config/initial_pose.yaml`：生成模型时的低姿态，区别于站立目标。
-- `src/colt/config/gazebo.yaml`：IMU、接触与执行延迟。
-- `src/legged_control/legged_controllers/config/colt/task.info`：MPC、WBC、自碰撞与估计参数。
-- 同目录 `reference.info`：默认关节角与目标高度；`gait.info` 提供 stance 和 trot。
+- `src/final_rc/config/initial_pose.yaml`：生成模型时的低姿态，区别于站立目标。
+- `src/final_rc/config/gazebo.yaml`：IMU、接触与执行延迟。
+- `src/final_rc/config/task.info`：MPC、WBC、自碰撞与估计参数。
+- `src/final_rc/config/reference.info`：默认关节角与目标高度；同目录 `gait.info` 提供 stance 和 trot。
 
-`initial_pose.yaml` 定义无动力生成姿态；`task.info/initialState` 与 `reference.info/defaultJointState` 定义 MPC 名义站姿，两者不要求相同。
-改变站立目标时，应同步核对这两份 `.info` 中的姿态和高度；`task.info/standup` 配置过渡时间与 PD 增益。
+`src/final_rc/config/initial_pose.yaml` 定义无动力生成姿态；`config/task.info/initialState` 与 `reference.info/defaultJointState` 定义 MPC 名义站姿，两者不要求相同。
+改变站立目标时，应同步核对这两份 `.info` 中的姿态和高度，以及前进/验收脚本中的高度窗口（当前 0.235–0.26 m）；`task.info/standup` 配置过渡时间与 PD 增益。
 单独使用 `gazebo.launch` 时，其 `spawn_model -J` 参数也需同步。重新从 SolidWorks 导出会覆盖适配内容，需要重新核对命名、transmission 和 Gazebo 插件。
+
+## KFE 反向 2:1 减速
+
+四条腿的 KFE 均增加外置齿轮组：电机输出轴转 2 圈，小腿关节转 1 圈，且正方向相反。
+URDF 中四个 `*_KFE_transmission/actuator/mechanicalReduction` 均为 **−2**；HAA/HFE 仍为 1。
+这里 actuator 采用“电机内置减速器之后的输出轴”约定。设其角度/速度/力矩为 `q_m、dq_m、τ_m`，小腿关节侧为 `q_j、dq_j、τ_j`，理想关系为：
+
+```text
+q_j = −q_m / 2        dq_j = −dq_m / 2        τ_j = −2 τ_m
+q_m = −2 q_j         dq_m = −2 dq_j          τ_m = −τ_j / 2
+```
+
+这不改变 URDF 的关节正方向、几何或名义站姿：目标高度仍为 **0.247 m**，KFE 目标仍为 **−1.54476526 rad**。
+Gazebo `LeggedHWSim` 当前直接施加关节侧力矩，MPC/WBC 也使用关节量，不在这条仿真路径中再乘一次 −2。
+该模型没有额外模拟齿轮效率、齿隙和电机转子反射惯量。
+
+串口离线调试工具新增 [final_rc_motors.csv](motor_control/config/final_rc_motors.csv)：KFE 使用 `direction=-1, external_reduction=2`，HAA/HFE 使用 `+1, 1`。
+宇树 SDK 使用转子量，工具将其与内置 6.33 相乘，KFE 总减速比幅值为 **12.66**；位置、速度、力矩、Kp/Kd 和反馈均按该总比换算。
+旧 `motors.csv` 保持原来的电机输出轴约定。先按串口工具 README 编译，查看新映射时使用：
+
+```bash
+motor_control/build/motorctl map --config motor_control/config/final_rc_motors.csv
+```
+
+此命令仅显示配置，不连接电机。串口工具的完整说明见 [motor_control/README.md](motor_control/README.md)。
+该工具仍独立于 ROS 控制器，编码器零位尚需标定，不能据此认为实机站立/trot 已经接通。
 
 ## 检查与限制
 
 ```bash
-check_urdf src/colt/urdf/colt.urdf
+check_urdf src/final_rc/urdf/final_rc.urdf
 rosservice call /controller_manager/list_controllers
 rostopic echo /legged_robot_mpc_observation
 rostopic echo /joint_states
 ```
 
-站立时应有 24 维 MPC 状态，基座高度在 `state.value[8]` 附近，目标约 0.284 m；四足接触模式为 15。
+站立时应有 24 维 MPC 状态，基座高度在 `state.value[8]` 附近，目标约 0.247 m；四足接触模式为 15。
 站立稳定前不要发布移动速度或切换动态步态。当前只配置平地低速直线 trot，未验证转弯、复杂地形或实机。
-机械关节限位仍保留导出值 ±3.14 rad。软件已将最终驱动力矩限制为 20 N·m，机械限位与速度上限仍需结合实际电机与结构确认。
+机械关节限位仍保留导出值 ±3.14 rad。软件已将最终驱动力矩限制为 HAA/HFE 20 N·m、KFE 40 N·m，机械限位与速度上限仍需结合实际电机与结构确认。
 WBC 求解失败或检测到非有限状态时会停止控制并清零命令；这不保证失去控制后机器人仍能站立。
 线程实时优先级设置失败时使用普通调度，本次不修改系统权限。KDL 的根 link 惯量提示不影响 Pinocchio 读取该惯量。
 
-## 此前手动起立验证记录（历史，旧 30 N·m 配置）
+## 本次验证记录
 
-2026-10-28：相关包编译、默认参数、launch/Python 语法检查通过。
-两种估计器分别验证：关节无动力自然落稳 5 秒 → 调用上述原生切换服务 → 平滑起立 → MPC/WBC 接管。
-服务触发后连续验证约 25 秒仿真时间，其中起立过渡约 3.5 秒，其后保持站立超过 20 秒。
+2026-12-28：final_rc 的 URDF 解析、名义站姿正运动学、相关包编译及脚本/launch 语法检查通过。
+最终配置为参考高度 **0.247 m**、四个 KFE 外置传动比 **−2**，关节侧力矩上限 **HAA/HFE 20、KFE 40 N·m**。
+真值和 Kalman 各从无动力趴姿起立，保持站立 20 秒，再验证 0.08 / 0.15 m/s 前进、Ctrl+C 停车及速度源丢失，共 **8 项仿真验收通过**。
 
-| 模式 | 无动力落稳高度 / m | 最后 5 秒估计高度 / m | 最终实际高度 / m | 最后 5 秒最大侧倾或俯仰 / rad | 起立及保持全程峰值力矩 / N·m |
-|---|---|---|---|---|---|
-| 真值估计 | 0.002000 | 0.283734–0.283826 | 0.283746 | 0.002047 | 30.00 |
-| Kalman 估计 | 0.002000 | 0.283871–0.283937 | 0.283860 | 0.001444 | 21.33 |
+| 估计模式 | 20 秒站立实际高度 / m | 0.08 m/s 实际前进 / m | 0.15 m/s 实际前进 / m | HAA/HFE 执行峰值 / N·m | KFE 执行峰值 / N·m | 限幅次数 |
+|---|---|---|---|---|---|---|
+| 真值 | 0.242536–0.242613 | 0.9331 | 1.7254 | 12.6907 | 22.6343 | 0 |
+| Kalman | 0.242640–0.242727 | 1.0095 | 1.8929 | 15.2018 | 26.9955 | 0 |
 
-两项均通过，测试仿真已关闭。高度指 URDF `base` 原点的世界高度，不是机身顶面高度。
-真值模式起立瞬态达到 30 N·m 限幅，尚不能据此认定实机驱动力已有余量。
-复测仅复用相同动力学模型的 CppAD 缓存，正式配置仍强制重编译；未验证动态步态、任意侧翻恢复或实机。
+累计按执行周期核对 **264703** 次更新；各关节输出和 Gazebo 执行反馈均未超过对应上限，所有行走测试均返回静止四足 stance。
+位移包含加减速段；表中力矩使用每个执行周期累计的诊断峰值，不能用低频关节状态采样替代。
+20 秒站立窗口在各模式首次起立后验收；后续连续行走案例各复查 2 秒站立。正式配置保持 CppAD 强制重新编译。
 
-## 此前直接站姿启动的验证记录（历史基线）
+执行限幅的 **5 项边界测试通过**，包含 KFE ±40 与 HAA/HFE ±20 的区分。
+串口工具的 C++ 换算/协议测试、**11 项伪串口测试**以及 4 项离线 CLI 上限检查通过；没有连接真实电机。
 
-以下是改为手动起立前的测试记录，不能单独证明新的趴姿起立流程通过。
-
-2026-10-28：URDF 解析、名称/配置对应、名义姿态足端正运动学和相关包增量编译通过。
-名义姿态足球最低点距地面约 0.224 mm，总质量 10.29417088 kg。
-最终 Gazebo 设置采用足端接触刚度 1e6、阻尼 100、ODE 500 次迭代；Colt 的 WBC 工作集迭代预算为 100。
-
-两种估计器分别从启动起连续采样 20 秒仿真时间，检查 24 维状态有限、控制器持续运行、机身高度/姿态和力矩上限；最后 5 秒结果：
-
-| 模式 | 估计高度范围 / m | Gazebo 最终实际高度 / m | 最大侧倾或俯仰 / rad | 全程峰值力矩 / N·m |
-|---|---|---|---|---|
-| 真值估计 | 0.284300–0.284323 | 0.284302 | 0.000780 | 4.83 |
-| Kalman 估计 | 0.283466–0.283528 | 0.283451 | 0.000915 | 4.63 |
-
-两项均通过，测试仿真已关闭。最终复测复用了相同动力学模型的 CppAD 缓存，正式配置仍强制重编译。
-这些结果仅覆盖当前平地静态站立，不代表动态步态、外力扰动或实机已验证。
+本轮仿真均已关闭。汇总及每项原始数据见 [validation_2026-12-28.json](src/final_rc/test/results/validation_2026-12-28.json)，其中记录模型、任务和参考配置的 SHA-256。
+旧 Colt 历史问题及此次迁移调试记录见 [problem.md](problem.md)。

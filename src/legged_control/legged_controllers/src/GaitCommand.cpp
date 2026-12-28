@@ -12,6 +12,19 @@ class GaitCommand {
     if (!nh.getParam("/gaitCommandFile", file)) throw std::runtime_error("Missing /gaitCommandFile");
     stance_ = ocs2::legged_robot::createModeSequenceTemplateMsg(ocs2::legged_robot::loadModeSequenceTemplate(file, "stance", false));
     trot_ = ocs2::legged_robot::createModeSequenceTemplateMsg(ocs2::legged_robot::loadModeSequenceTemplate(file, "trot", false));
+    bool enableFrontStage = false;
+    privateNh.param("enable_front_stage", enableFrontStage, false);
+    if (enableFrontStage) {
+      frontRight_ = ocs2::legged_robot::createModeSequenceTemplateMsg(
+          ocs2::legged_robot::loadModeSequenceTemplate(file, "front_right", false));
+      rearLeft_ = ocs2::legged_robot::createModeSequenceTemplateMsg(
+          ocs2::legged_robot::loadModeSequenceTemplate(file, "rear_left", false));
+      rearRight_ = ocs2::legged_robot::createModeSequenceTemplateMsg(
+          ocs2::legged_robot::loadModeSequenceTemplate(file, "rear_right", false));
+      frontService_ = privateNh.advertiseService("set_front_right", &GaitCommand::setFrontRight, this);
+      rearLeftService_ = privateNh.advertiseService("set_rear_left", &GaitCommand::setRearLeft, this);
+      rearRightService_ = privateNh.advertiseService("set_rear_right", &GaitCommand::setRearRight, this);
+    }
     publisher_ = nh.advertise<ocs2_msgs::mode_schedule>("legged_robot_mpc_mode_schedule", 1, true);
     readySubscriber_ = nh.subscribe<std_msgs::Bool>("legged_robot_mpc_ready", 1,
                                                    [this](const std_msgs::Bool::ConstPtr& msg) { ready_ = msg->data; });
@@ -20,6 +33,27 @@ class GaitCommand {
   }
 
  private:
+  bool setRearLeft(std_srvs::SetBool::Request& request, std_srvs::SetBool::Response& response) {
+    return publishStage(request, response, rearLeft_, "Rear-left");
+  }
+  bool setRearRight(std_srvs::SetBool::Request& request, std_srvs::SetBool::Response& response) {
+    return publishStage(request, response, rearRight_, "Rear-right");
+  }
+  bool setFrontRight(std_srvs::SetBool::Request& request, std_srvs::SetBool::Response& response) {
+    return publishStage(request, response, frontRight_, "Front-right");
+  }
+  bool publishStage(std_srvs::SetBool::Request& request, std_srvs::SetBool::Response& response,
+                    const ocs2_msgs::mode_schedule& stage, const std::string& name) {
+    if (!request.data || !ready_ || publisher_.getNumSubscribers() == 0) {
+      response.message = name + " step requires a ready controller and MPC gait receiver";
+    } else {
+      publisher_.publish(stage);
+      response.success = true;
+      response.message = name + " step queued after the MPC horizon";
+    }
+    return true;
+  }
+
   bool setTrot(std_srvs::SetBool::Request& request, std_srvs::SetBool::Response& response) {
     if (request.data && !ready_) {
       response.message = "MPC/WBC is not ready; finish stand-up before requesting trot";
@@ -36,9 +70,13 @@ class GaitCommand {
 
   bool ready_ = false;
   ocs2_msgs::mode_schedule stance_, trot_;
+  ocs2_msgs::mode_schedule frontRight_;
+  ocs2_msgs::mode_schedule rearLeft_, rearRight_;
   ros::Publisher publisher_;
   ros::Subscriber readySubscriber_;
   ros::ServiceServer service_;
+  ros::ServiceServer frontService_;
+  ros::ServiceServer rearLeftService_, rearRightService_;
 };
 
 int main(int argc, char** argv) {

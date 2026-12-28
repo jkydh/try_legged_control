@@ -41,12 +41,37 @@
 #include <cmath>
 #include <limits>
 #include <legged_common/hardware_interface/HybridJointTorque.h>
+#include <std_msgs/Bool.h>
 
 namespace legged {
 bool LeggedHWSim::initSim(const std::string& robot_namespace, ros::NodeHandle model_nh, gazebo::physics::ModelPtr parent_model,
                           const urdf::Model* urdf_model, std::vector<transmission_interface::TransmissionInfo> transmissions) {
   bool ret = DefaultRobotHWSim::initSim(robot_namespace, model_nh, parent_model, urdf_model, transmissions);
   if (!ret) return false;
+  model_nh.param("gazebo/disable_effort_limits", disableEffortLimits_, false);
+  if (disableEffortLimits_) {
+    for (const auto method : joint_control_methods_) {
+      if (method != EFFORT) {
+        ROS_ERROR("Disabling simulation effort limits requires effort-controlled joints only");
+        return false;
+      }
+    }
+    for (const auto& joint : sim_joints_) {
+      joint->SetEffortLimit(0, std::numeric_limits<double>::max());
+    }
+    ROS_WARN("Gazebo joint effort limits are DISABLED for this simulation");
+    model_nh.param("gazebo/abort_effort_threshold", abortEffortThreshold_, 0.0);
+    if (!std::isfinite(abortEffortThreshold_) || abortEffortThreshold_ < 0.0) {
+      ROS_ERROR("gazebo/abort_effort_threshold must be finite and nonnegative");
+      return false;
+    }
+    if (abortEffortThreshold_ > 0.0) {
+      world_ = parent_model->GetWorld();
+      abortEffortSubscriber_ = model_nh.subscribe<std_msgs::Bool>(
+          "gazebo/effort_abort_enabled", 1,
+          [this](const std_msgs::Bool::ConstPtr& msg) { abortEffortMonitoring_.store(msg->data); });
+    }
+  }
   double configuredEffortLimit;
   model_nh.param("gazebo/effort_limit", configuredEffortLimit, std::numeric_limits<double>::max());
   if (!std::isfinite(configuredEffortLimit) || configuredEffortLimit <= 0.0) {
@@ -63,7 +88,8 @@ bool LeggedHWSim::initSim(const std::string& robot_namespace, ros::NodeHandle mo
       return false;
     }
     hybridJointDatas_.push_back(HybridJointData{.joint_ = ej_interface_.getHandle(name),
-                                               .effortLimit_ = std::min(joint->limits->effort, configuredEffortLimit)});
+                                               .effortLimit_ = disableEffortLimits_ ? std::numeric_limits<double>::max()
+                                                                                   : std::min(joint->limits->effort, configuredEffortLimit)});
     HybridJointData& back = hybridJointDatas_.back();
     hybridJointInterface_.registerHandle(HybridJointHandle(back.joint_, &back.posDes_, &back.velDes_, &back.kp_, &back.kd_, &back.ff_));
     cmdBuffer_.insert(std::make_pair(name.c_str(), std::deque<HybridJointCommand>()));
@@ -217,6 +243,13 @@ void LeggedHWSim::writeSim(ros::Time time, ros::Duration period) {
                                                 joint.joint_.getPosition(), joint.joint_.getVelocity(), joint.effortLimit_);
     const double positionTerm = torque.position, velocityTerm = torque.velocity;
     const double requested = torque.requested, applied = torque.applied;
+    if (disableEffortLimits_ && abortEffortMonitoring_.load() &&
+        (!std::isfinite(requested) || std::abs(requested) > abortEffortThreshold_)) {
+      abortEffortMonitoring_.store(false);
+      ROS_ERROR_STREAM("Pausing Gazebo: joint " << joint.joint_.getName() << " requested " << requested
+                       << " N m (experiment abort threshold " << abortEffortThreshold_ << ")");
+      world_->SetPaused(true);
+    }
     joint.joint_.setCommand(applied);
     torqueAudit_.limit[index] = joint.effortLimit_;
     torqueAudit_.position_term[index] = positionTerm;
@@ -242,7 +275,15 @@ void LeggedHWSim::writeSim(ros::Time time, ros::Duration period) {
     }
     ++index;
   }
-  DefaultRobotHWSim::writeSim(time, period);
+  if (disableEffortLimits_) {
+    // DefaultRobotHWSim applies URDF effort saturation in writeSim. Send the
+    // already finite-checked effort directly in this simulation-only mode.
+    for (size_t i = 0; i < n_dof_; ++i) {
+      sim_joints_[i]->SetForce(0, e_stop_active_ ? 0.0 : joint_effort_command_[i]);
+    }
+  } else {
+    DefaultRobotHWSim::writeSim(time, period);
+  }
   if (torquePublisher_ && (time - lastTorquePublish_).toSec() >= 0.01 && torquePublisher_->trylock()) {
     lastTorquePublish_ = time;
     torqueAudit_.header.stamp = time;

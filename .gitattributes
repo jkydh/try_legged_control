@@ -1,0 +1,2 @@
+# Preserve the official SDK byte-for-byte, including upstream whitespace.
+motor_control/third_party/unitree_actuator_sdk/** -whitespace

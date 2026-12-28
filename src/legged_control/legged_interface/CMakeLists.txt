@@ -68,6 +68,13 @@ target_link_libraries(${PROJECT_NAME}
 
 target_compile_options(${PROJECT_NAME} PUBLIC ${OCS2_CXX_FLAGS})
 
+if(CATKIN_ENABLE_TESTING)
+    catkin_add_gtest(stair_swing_trajectory_test test/StairSwingTrajectoryTest.cpp)
+    if(TARGET stair_swing_trajectory_test)
+        target_link_libraries(stair_swing_trajectory_test ${PROJECT_NAME} ${catkin_LIBRARIES} gtest_main)
+    endif()
+endif()
+
 #########################
 ###   CLANG TOOLING   ###
 #########################
