@@ -209,7 +209,7 @@
     <axis
       xyz="0 1 0" />
     <limit
-      lower="-2.78"
+      lower="-2.77"
       upper="3.14"
       effort="40"
       velocity="30" />
@@ -432,7 +432,7 @@
     <axis
       xyz="0 1 0" />
     <limit
-      lower="-2.78"
+      lower="-2.77"
       upper="3.14"
       effort="40"
       velocity="30" />
@@ -655,7 +655,7 @@
     <axis
       xyz="0 1 0" />
     <limit
-      lower="-2.78"
+      lower="-2.77"
       upper="3.14"
       effort="40"
       velocity="30" />
@@ -878,7 +878,7 @@
     <axis
       xyz="0 1 0" />
     <limit
-      lower="-2.78"
+      lower="-2.77"
       upper="3.14"
       effort="40"
       velocity="30" />

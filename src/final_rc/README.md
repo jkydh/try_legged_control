@@ -12,6 +12,7 @@ roslaunch final_rc mpc.launch cheater:=true
 ```
 
 默认无动力趴下，等待根 README 中的 `/controller_manager/switch_controller` 命令。
+模型生成时基座 z=0.28 m（比原先提高 0.20 m），解除暂停后自然下落；站立参考高度仍为 0.247 m。
 `cheater:=false` 使用仿真 IMU、关节与接触的 Kalman 估计；`gui:=false` 无界面；`start_control:=true` 自动触发同一段起立流程。
 
 站稳后在另一终端运行：
