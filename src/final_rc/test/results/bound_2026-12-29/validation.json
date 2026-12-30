@@ -1,0 +1,86 @@
+{
+  "date": "2026-12-29",
+  "passed": true,
+  "integration_cases_passed": 8,
+  "cli_boundary_cases_passed": 5,
+  "gait": "bound",
+  "commanded_flight": false,
+  "cycle_s": 0.6,
+  "pair_support_s": 0.12,
+  "overlap_s": 0.18,
+  "tested_bound_speed_mps": 0.03,
+  "tested_plateau_s": 5.0,
+  "tested_ramp_s": 2.0,
+  "standing_reference_m": 0.243342712475,
+  "standup_kp": 300,
+  "standup_kd": 3,
+  "spawn_height_m": 0.28,
+  "torque_limits_nm": {
+    "HAA": 20,
+    "HFE": 20,
+    "KFE": 40
+  },
+  "simulations_closed": true,
+  "limitation": "KFE transients approach the 40 Nm bound; no flight, higher-speed or hardware validation.",
+  "modes": {
+    "cheater": {
+      "bound_forward_m": 0.16666750157222898,
+      "bound_lateral_m": 0.000650114801099284,
+      "bound_max_tilt_deg": 3.4078671776474443,
+      "bound_height_range_m": [
+        0.23650050163269043,
+        0.24919994175434113
+      ],
+      "actual_bound_contact_modes": {
+        "15": 14168,
+        "3": 2519,
+        "12": 2462,
+        "11": 3
+      },
+      "final_height_m": 0.24391922434892094,
+      "final_speed_mps": 0.00010890045910180667,
+      "trot_regression_forward_m": 0.5267184163231374,
+      "peak_haa_hfe_nm": 14.44249740981935,
+      "peak_kfe_nm": 39.93485556470895,
+      "saturation_count": 0,
+      "full_rate_samples": 122340,
+      "cases": {
+        "forward": "src/final_rc/test/results/bound_2026-12-29/cheater_forward.json",
+        "trot_regression": "src/final_rc/test/results/bound_2026-12-29/cheater_trot_regression.json",
+        "interrupt": "src/final_rc/test/results/bound_2026-12-29/cheater_interrupt.json",
+        "timeout": "src/final_rc/test/results/bound_2026-12-29/cheater_timeout.json"
+      }
+    },
+    "kalman": {
+      "bound_forward_m": 0.1787874941309981,
+      "bound_lateral_m": 0.0006152348598008625,
+      "bound_max_tilt_deg": 3.416836069801317,
+      "bound_height_range_m": [
+        0.23388804495334625,
+        0.24885734915733337
+      ],
+      "actual_bound_contact_modes": {
+        "15": 14047,
+        "3": 2570,
+        "12": 2502
+      },
+      "final_height_m": 0.24387783205021907,
+      "final_speed_mps": 7.371586902696029e-05,
+      "trot_regression_forward_m": 0.5754810422974458,
+      "peak_haa_hfe_nm": 14.190997504854593,
+      "peak_kfe_nm": 38.9213267132717,
+      "saturation_count": 0,
+      "full_rate_samples": 122402,
+      "cases": {
+        "forward": "src/final_rc/test/results/bound_2026-12-29/kalman_forward.json",
+        "trot_regression": "src/final_rc/test/results/bound_2026-12-29/kalman_trot_regression.json",
+        "interrupt": "src/final_rc/test/results/bound_2026-12-29/kalman_interrupt.json",
+        "timeout": "src/final_rc/test/results/bound_2026-12-29/kalman_timeout.json"
+      }
+    }
+  },
+  "model_sha256": "1f637011e9151c262ab6defdade8bb8e8acfa195044fc352b2c00b5db01c3102",
+  "task_sha256": "2a04d48cd083f92991785308cb95315386d67791cb5afcd0b09d409469c7ad3e",
+  "reference_sha256": "52f470f64f3723ef221fc07ba75f981ccbdc2d3ca83b97c2267465b6b6fecdd7",
+  "gait_sha256": "52d6aa7bc42e90530b907e5e47951a0c52a27b2fd964e8e97f319fe2f13c56f9"
+}

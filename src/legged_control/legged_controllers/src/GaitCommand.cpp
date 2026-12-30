@@ -12,6 +12,14 @@ class GaitCommand {
     if (!nh.getParam("/gaitCommandFile", file)) throw std::runtime_error("Missing /gaitCommandFile");
     stance_ = ocs2::legged_robot::createModeSequenceTemplateMsg(ocs2::legged_robot::loadModeSequenceTemplate(file, "stance", false));
     trot_ = ocs2::legged_robot::createModeSequenceTemplateMsg(ocs2::legged_robot::loadModeSequenceTemplate(file, "trot", false));
+    bool enableBound = false;
+    privateNh.param("enable_bound", enableBound, false);
+    if (enableBound) {
+      bound_ = ocs2::legged_robot::createModeSequenceTemplateMsg(
+          ocs2::legged_robot::loadModeSequenceTemplate(file, "bound", false));
+      boundService_ = privateNh.advertiseService("set_bound", &GaitCommand::setBound, this);
+      ROS_INFO("Bound service enabled: set_bound(true) selects bound; false returns to stance.");
+    }
     bool enableFrontStage = false;
     privateNh.param("enable_front_stage", enableFrontStage, false);
     if (enableFrontStage) {
@@ -55,26 +63,34 @@ class GaitCommand {
   }
 
   bool setTrot(std_srvs::SetBool::Request& request, std_srvs::SetBool::Response& response) {
+    return selectGait(request, response, trot_, "trot");
+  }
+  bool setBound(std_srvs::SetBool::Request& request, std_srvs::SetBool::Response& response) {
+    return selectGait(request, response, bound_, "bound");
+  }
+  bool selectGait(std_srvs::SetBool::Request& request, std_srvs::SetBool::Response& response,
+                  const ocs2_msgs::mode_schedule& gait, const std::string& name) {
     if (request.data && !ready_) {
       response.message = "MPC/WBC is not ready; finish stand-up before requesting trot";
     } else if (publisher_.getNumSubscribers() == 0) {
       response.message = "No MPC gait receiver connected";
     } else {
-      publisher_.publish(request.data ? trot_ : stance_);
+      publisher_.publish(request.data ? gait : stance_);
       response.success = true;
-      response.message = std::string(request.data ? "trot" : "stance") + " queued; applies after the current MPC horizon";
+      response.message = (request.data ? name : "stance") + " queued; applies after the current MPC horizon";
       ROS_INFO_STREAM(response.message);
     }
     return true;
   }
 
   bool ready_ = false;
-  ocs2_msgs::mode_schedule stance_, trot_;
+  ocs2_msgs::mode_schedule stance_, trot_, bound_;
   ocs2_msgs::mode_schedule frontRight_;
   ocs2_msgs::mode_schedule rearLeft_, rearRight_;
   ros::Publisher publisher_;
   ros::Subscriber readySubscriber_;
   ros::ServiceServer service_;
+  ros::ServiceServer boundService_;
   ros::ServiceServer frontService_;
   ros::ServiceServer rearLeftService_, rearRightService_;
 };

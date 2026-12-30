@@ -6,7 +6,7 @@ find_package(catkin REQUIRED)
 
 catkin_package()
 
-catkin_install_python(PROGRAMS scripts/bringup.py scripts/trot_forward.py
+catkin_install_python(PROGRAMS scripts/bringup.py scripts/trot_forward.py scripts/bound_forward.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 
 find_package(roslaunch)

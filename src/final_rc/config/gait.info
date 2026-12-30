@@ -3,6 +3,27 @@ list
 {
   [0] stance
   [1] trot
+  [2] bound
+}
+; Low-speed bound prototype: rear pair -> overlap -> front pair -> overlap.
+; All-four support intervals provide load transfer; no commanded flight phase.
+bound
+{
+  modeSequence
+  {
+    [0] LH_RH
+    [1] STANCE
+    [2] LF_RF
+    [3] STANCE
+  }
+  switchingTimes
+  {
+    [0] 0.0
+    [1] 0.12
+    [2] 0.30
+    [3] 0.42
+    [4] 0.60
+  }
 }
 trot
 {
