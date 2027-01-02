@@ -6,17 +6,20 @@
 #include <cmath>
 #include <cerrno>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <limits.h>
 #include <memory>
 #include <sys/file.h>
 #include <poll.h>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <fcntl.h>
 #include <linux/serial.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#include <termios.h>
 using Clock = std::chrono::steady_clock;
 class Bus {
  public:
@@ -51,30 +54,56 @@ class Bus {
   Bus(const Bus&) = delete;
   Bus& operator=(const Bus&) = delete;
 
+  bool discardPendingInput() { return tcflush(fd_, TCIFLUSH) == 0; }
+
   bool exchange(MotorCmd& cmd, MotorData& data) {
+    size_t received = 0;
+    const auto fail = [&](const std::string& reason) {
+      std::cerr << "GM8010 exchange failed: id=" << static_cast<int>(cmd.id)
+                << " mode=" << static_cast<int>(cmd.mode) << " received=" << received
+                << '/' << sizeof(MotorData_t) << " reason=" << reason << std::endl;
+      return false;
+    };
     cmd.modify_data(&cmd);
     data.hex_len = sizeof(MotorData_t);
-    bool ok = cmd.hex_len == sizeof(ControlData_t) &&
-              port_->send(cmd.get_motor_send_data(), cmd.hex_len) == static_cast<size_t>(cmd.hex_len);
-    size_t received = 0;
+    if (cmd.hex_len != sizeof(ControlData_t)) return fail("invalid command length");
+    if (port_->send(cmd.get_motor_send_data(), cmd.hex_len) != static_cast<size_t>(cmd.hex_len))
+      return fail("serial send failed or incomplete");
     const auto deadline = Clock::now() + std::chrono::milliseconds(10);
-    while (ok && received < sizeof(MotorData_t) && Clock::now() < deadline) {
+    while (received < sizeof(MotorData_t) && Clock::now() < deadline) {
       const auto us = std::chrono::duration_cast<std::chrono::microseconds>(deadline - Clock::now()).count();
       pollfd pfd{fd_, POLLIN, 0};
       int rc = poll(&pfd, 1, static_cast<int>(std::max<int64_t>(1, (us + 999) / 1000)));
       if (rc < 0 && errno == EINTR) continue;
-      if (rc <= 0 || (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) return false;
+      if (rc < 0) return fail("poll errno=" + std::to_string(errno));
+      if (rc == 0) return fail("feedback timeout");
+      if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))
+        return fail("serial poll error flags=" + std::to_string(pfd.revents));
       auto n = read(fd_, data.get_motor_recv_data() + received, sizeof(MotorData_t) - received);
       if (n > 0) received += static_cast<size_t>(n);
-      else if (n < 0 && errno != EAGAIN && errno != EINTR) return false;
+      else if (n < 0 && errno != EAGAIN && errno != EINTR)
+        return fail("serial read errno=" + std::to_string(errno));
     }
     // The SDK checks the CRC, but does not guarantee that this is a feedback
     // frame. Reject malformed headers before decoding or exposing state.
     const auto* raw = data.get_motor_recv_data();
-    return ok && received == sizeof(MotorData_t) && colt_motor_hw::isFeedbackHeader(raw, received) &&
-           data.extract_data(&data) && data.correct &&
-           data.motor_id == cmd.id && data.mode == cmd.mode && data.merror == 0 &&
-           std::isfinite(data.q) && std::isfinite(data.dq) && std::isfinite(data.tau);
+    if (received != sizeof(MotorData_t)) return fail("feedback timeout or incomplete frame");
+    if (!colt_motor_hw::isFeedbackHeader(raw, received)) return fail("invalid feedback header");
+    if (!data.extract_data(&data) || !data.correct) return fail("SDK decode or checksum failed");
+    if (data.motor_id != cmd.id) return fail("unexpected feedback id=" + std::to_string(data.motor_id));
+    if (data.mode != cmd.mode) return fail("unexpected feedback mode=" + std::to_string(data.mode));
+    if (data.merror != 0) {
+      std::ostringstream detail;
+      detail << "motor error code=" << data.merror << " temperature_c=" << data.temp << " frame=";
+      for (size_t i = 0; i < received; ++i) {
+        if (i != 0) detail << ' ';
+        detail << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(raw[i]);
+      }
+      return fail(detail.str());
+    }
+    if (!std::isfinite(data.q) || !std::isfinite(data.dq) || !std::isfinite(data.tau))
+      return fail("nonfinite feedback");
+    return true;
   }
  private:
   void restore() noexcept {

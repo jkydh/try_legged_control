@@ -1,0 +1,48 @@
+<launch>
+  <arg name="joint_calibration" default="$(find colt_motor_hw)/config/final_rc_reference.preview.yaml" doc="Joint reference bound to the current rotor capture; verified status is required for control"/>
+  <arg name="rotor_calibration" default="$(find colt_motor_hw)/../motor_control/calibration/zeros.json" doc="GM8010 rotor capture JSON from this power cycle"/>
+  <arg name="output_torque_limit_nm" default="20.0"/>
+  <arg name="imu_port" default="/dev/ttyTHS0"/>
+  <arg name="task_file" default="$(find colt_motor_hw)/config/final_rc_sim_aligned_task.info"/>
+  <arg name="reference_file" default="$(find colt_motor_hw)/config/final_rc_sim_aligned_reference.info"/>
+  <arg name="visualization" default="false" doc="Enable MPC trajectory and self-collision visualization in the control loop"/>
+  <arg name="mpc_thread_priority" default="0" doc="MPC and SQP FIFO priority; 0 keeps inherited scheduling"/>
+  <arg name="observation_publish_rate" default="100.0" doc="MPC observation topic maximum frequency in Hz; 0 publishes every update"/>
+  <arg name="raibert_enabled" default="false" doc="Experimental post-MPC swing correction; validate in simulation first"/>
+  <arg name="port_lf" default="/dev/ttyUSB0"/>
+  <arg name="port_lh" default="/dev/ttyUSB1"/>
+  <arg name="port_rf" default="/dev/ttyUSB2"/>
+  <arg name="port_rh" default="/dev/ttyUSB3"/>
+  <param name="/use_sim_time" value="false"/>
+  <param name="urdfFile" value="$(find final_rc)/urdf/final_rc.urdf"/>
+  <param name="legged_robot_description" textfile="$(find final_rc)/urdf/final_rc.urdf"/>
+  <param name="taskFile" value="$(arg task_file)"/>
+  <param name="referenceFile" value="$(arg reference_file)"/>
+  <param name="gaitCommandFile" value="$(find final_rc)/config/gait.info"/>
+  <rosparam command="load" file="$(find legged_controllers)/config/controllers.yaml"/>
+  <param name="controllers/legged_controller/imu_source" value="topic"/>
+  <param name="controllers/legged_controller/imu_timeout" value="0.02"/>
+  <param name="controllers/legged_controller/use_scheduled_contacts" value="true"/>
+  <param name="controllers/legged_controller/visualization_enabled" value="$(arg visualization)" type="bool"/>
+  <param name="controllers/legged_controller/mpc_thread_priority_override" value="$(arg mpc_thread_priority)" type="int"/>
+  <param name="controllers/legged_controller/observation_publish_rate" value="$(arg observation_publish_rate)" type="double"/>
+  <param name="controllers/legged_controller/stand_down_enabled" value="true"/>
+  <param name="controllers/legged_controller/raibert_enabled" value="$(arg raibert_enabled)" type="bool"/>
+  <include file="$(find legged_hw)/launch/h30_imu.launch">
+    <arg name="port" value="$(arg imu_port)"/>
+  </include>
+  <node pkg="colt_motor_hw" type="colt_gm8010_hw" name="colt_gm8010_hw" required="true" output="screen" clear_params="true">
+    <rosparam command="load" file="$(arg joint_calibration)"/>
+    <param name="require_external_reduction" value="true"/>
+    <param name="rotor_calibration_file" value="$(arg rotor_calibration)"/>
+    <param name="output_torque_limit_nm" value="$(arg output_torque_limit_nm)"/>
+    <rosparam param="ports" subst_value="true">[$(arg port_lf), $(arg port_lh), $(arg port_rf), $(arg port_rh)]</rosparam>
+  </node>
+  <node pkg="controller_manager" type="spawner" name="gm8010_state_spawner" args="controllers/joint_state_controller"/>
+  <node pkg="colt_motor_hw" type="load_gm8010_controller.py" name="gm8010_control_loader" output="screen"/>
+  <node pkg="legged_controllers" type="legged_gait_command" name="colt_gait"/>
+  <node pkg="legged_controllers" type="legged_target_trajectories_publisher" name="legged_robot_target">
+    <param name="require_mpc_ready" value="true"/>
+    <param name="cmd_vel_timeout" value="0.5"/>
+  </node>
+</launch>

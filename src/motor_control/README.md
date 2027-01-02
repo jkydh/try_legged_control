@@ -21,4 +21,4 @@ src/motor_control/build/colt_motor_probe --send-brake /dev/serial/by-id/usb-FTDI
 
 ## 每次上电后的零点记录
 
-将 12 个关节摆到各自的机械零位，固定并保持静止后执行 `sudo python3 -B src/motor_control/refresh_zero.py --confirm-all-at-zero`。工具对每个电机读取 5 次，全部成功且稳定后更新 `calibration/zeros.json`，旧记录另存；已确认的方向按关节名、ID 和通道保留。读取会发送 BRAKE 模式命令。该操作需要机械零位由操作者确认；代码无法从串口可靠获知电机单独断电事件或自动判断当前机械位置。电机上电但未重新记录零点时，不要把旧位置读数视为有效的本次零点。
+将 12 个关节摆到各自的机械零位，固定并保持静止后执行 `sudo python3 -B src/motor_control/refresh_zero.py --confirm-all-at-zero`。工具四路并行采集，每路串口保持打开，每个电机读取 5 次有效反馈；失败的单次收发最多尝试三次。全部成功且稳定后更新 `calibration/zeros.json`，旧记录另存；已确认的方向按关节名、ID 和通道保留。读取会发送 BRAKE 模式命令。该操作需要机械零位由操作者确认；代码无法从串口可靠获知电机单独断电事件或自动判断当前机械位置。电机上电但未重新记录零点时，不要把旧位置读数视为有效的本次零点。

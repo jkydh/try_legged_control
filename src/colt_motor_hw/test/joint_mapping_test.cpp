@@ -16,3 +16,15 @@ TEST(JointMapping, RejectsMissingDirectionOrInvalidRatio) {
   EXPECT_THROW(colt_motor_hw::JointMapping(0, 0, 0, 6.33), std::invalid_argument);
   EXPECT_THROW(colt_motor_hw::JointMapping(0, 0, 1, 0), std::invalid_argument);
 }
+
+TEST(JointMapping, ReversedTwoToOneExternalGearConservesIdealPower) {
+  const double totalRatio = 6.33 * 2.;
+  colt_motor_hw::JointMapping m(1., -1., -1, totalRatio);
+  EXPECT_NEAR(m.jointPosition(1. + totalRatio), -2., 1e-12);
+  EXPECT_NEAR(m.jointVelocity(totalRatio), -1., 1e-12);
+  EXPECT_NEAR(m.rotorPosition(-2.), 1. + totalRatio, 1e-12);
+  EXPECT_NEAR(m.rotorVelocity(-1.), totalRatio, 1e-12);
+  EXPECT_NEAR(m.rotorFeedforward(-totalRatio), 1., 1e-12);
+  EXPECT_NEAR(m.estimatedJointTorque(1.), -totalRatio, 1e-12);
+  EXPECT_NEAR(m.rotorGain(totalRatio * totalRatio), 1., 1e-12);
+}

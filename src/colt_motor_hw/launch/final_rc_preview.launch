@@ -1,0 +1,15 @@
+<launch>
+  <!-- Explicit tty mapping confirmed for the present connection; verify after reconnecting. -->
+  <arg name="port_lf" default="/dev/ttyUSB0"/>
+  <arg name="port_lh" default="/dev/ttyUSB1"/>
+  <arg name="port_rf" default="/dev/ttyUSB2"/>
+  <arg name="port_rh" default="/dev/ttyUSB3"/>
+  <arg name="joint_calibration" default="$(find colt_motor_hw)/config/final_rc_reference.preview.yaml"/>
+  <node pkg="colt_motor_hw" type="colt_motor_feedback" name="colt_motor_feedback" output="screen" required="true">
+    <rosparam param="ports" subst_value="true">[$(arg port_lf), $(arg port_lh), $(arg port_rf), $(arg port_rh)]</rosparam>
+  </node>
+  <include file="$(find colt_motor_hw)/launch/joint_preview.launch">
+    <arg name="joint_calibration" value="$(arg joint_calibration)"/>
+    <arg name="confirm_reference_pair" value="true"/>
+  </include>
+</launch>

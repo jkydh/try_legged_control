@@ -1,5 +1,6 @@
 #include <colt_motor_hw/ColtCalibration.h>
 #include <colt_motor_hw/TorqueRuntimeBus.h>
+#include <colt_motor_hw/TimingHistogram.h>
 #include <controller_manager/controller_manager.h>
 #include <hardware_interface/imu_sensor_interface.h>
 #include <hardware_interface/robot_hw.h>
@@ -59,7 +60,7 @@ class Gm8010HW : public hardware_interface::RobotHW {
     FourLegRuntime::EnableMask enabled;
     enabled.fill(true);
     runtime_.reset(new FourLegRuntime(config,std::move(buses),std::chrono::microseconds(2000),
-                                      std::chrono::milliseconds(20),enabled));
+                                      std::chrono::milliseconds(30),enabled));
   }
 
   void run(ros::NodeHandle& nh) {
@@ -84,16 +85,19 @@ class Gm8010HW : public hardware_interface::RobotHW {
 
  private:
   std::string feedbackFailure() const {
+    const auto reason = runtime_->faultReason();
+    const std::string latched = reason.empty() ? "no_worker_fault_latched" : "latched_reason=" + reason;
+    const std::string timing = " current_snapshot=" + runtime_->currentTimingDetails();
     const int failed = runtime_->failedExchangeIndex();
     if (failed >= 0)
-      return "Invalid motor exchange: " + names[failed] + " ID=" + std::to_string(ids[failed]);
+      return "Invalid motor exchange: " + names[failed] + " ID=" + std::to_string(ids[failed]) + " " + latched + timing;
     std::array<Clock::time_point,12> stamps;
     const auto samples = runtime_->snapshot(&stamps);
     for (size_t i=0; i<samples.size(); ++i)
-      if (!samples[i].received) return "Missing feedback: " + names[i] + " ID=" + std::to_string(ids[i]);
+      if (!samples[i].received) return "Missing feedback: " + names[i] + " ID=" + std::to_string(ids[i]) + " " + latched + timing;
     const size_t i = std::min_element(stamps.begin(),stamps.end()) - stamps.begin();
     const double ageMs = std::chrono::duration<double,std::milli>(Clock::now()-stamps[i]).count();
-    return "Feedback/watchdog fault; oldest sample " + names[i] + " age_ms=" + std::to_string(ageMs);
+    return "Feedback/watchdog fault; oldest sample " + names[i] + " age_ms=" + std::to_string(ageMs) + " " + latched + timing;
   }
 
   void runControlLoop(controller_manager::ControllerManager& manager) {
@@ -110,18 +114,29 @@ class Gm8010HW : public hardware_interface::RobotHW {
     if (ros::ok()) ROS_INFO("Received fresh BRAKE feedback from all 12 motors; starting controller updates.");
     auto previous = runtime_->exchanges();
     unsigned cycles=0;
-    double maxGap=0., maxMotorSkew=0.;
+    double maxGap=0., maxMotorSkew=0., lastManagerMs=0.;
+    TimingHistogram controlPeriods, managerDurations;
     while (ros::ok()) {
       const auto now = Clock::now();
       const double dt = std::chrono::duration<double>(now-last).count();
       last = now;
-      if (runtime_->faulted() || !runtime_->feedbackFresh()) throw std::runtime_error(feedbackFailure());
+      controlPeriods.add(dt*1000.);
+      if (runtime_->faulted() || !runtime_->feedbackFresh())
+        throw std::runtime_error(feedbackFailure() + " control_period_ms=" + std::to_string(dt*1000.) +
+                                 " previous_manager_update_ms=" + std::to_string(lastManagerMs) +
+                                 " window_control_p99_ms_upper=" + std::to_string(controlPeriods.percentile(0.99)) +
+                                 " window_manager_p99_ms_upper=" + std::to_string(managerDurations.percentile(0.99)) +
+                                 " window_max_control_gap_ms=" + std::to_string(maxGap*1000.) +
+                                 " window_max_rx_skew_ms=" + std::to_string(maxMotorSkew*1000.));
       std::array<Clock::time_point,12> stamps;
       feedback_ = runtime_->snapshot(&stamps);
       const auto bounds = std::minmax_element(stamps.begin(),stamps.end());
       maxMotorSkew = std::max(maxMotorSkew, std::chrono::duration<double>(*bounds.second-*bounds.first).count());
       commands_ = {};  // Only controllers updated this tick may request FOC.
+      const auto managerStart = Clock::now();
       manager.update(ros::Time::now(),ros::Duration(dt));
+      lastManagerMs = std::chrono::duration<double,std::milli>(Clock::now()-managerStart).count();
+      managerDurations.add(lastManagerMs);
       bool active=false;
       for (const auto& c : commands_) {
         if (!std::isfinite(c.qDes) || !std::isfinite(c.dqDes) || !std::isfinite(c.kp) ||
@@ -130,7 +145,8 @@ class Gm8010HW : public hardware_interface::RobotHW {
       }
       if (active) {
         runtime_->setCommands(commands_);
-        if (!runtime_->armed() && !runtime_->armForHybridControl()) throw std::runtime_error("Hybrid arm rejected");
+        if (!runtime_->armed() && !runtime_->armForHybridControl())
+          throw std::runtime_error("Hybrid arm rejected: " + runtime_->armRejectionReason());
       } else {
         runtime_->disarm();
       }
@@ -143,8 +159,13 @@ class Gm8010HW : public hardware_interface::RobotHW {
         for (size_t i=0; i<counts.size(); ++i) slowest=std::min(slowest,(counts[i]-previous[i])/elapsed);
         ROS_INFO_STREAM("control_hz=" << cycles/elapsed << " slowest_motor_valid_hz=" << slowest
                         << " max_control_gap_ms=" << maxGap*1000.
-                        << " max_motor_rx_skew_ms=" << maxMotorSkew*1000.);
+                        << " max_motor_rx_skew_ms=" << maxMotorSkew*1000.
+                        << " control_p95_ms_upper=" << controlPeriods.percentile(0.95)
+                        << " control_p99_ms_upper=" << controlPeriods.percentile(0.99)
+                        << " manager_p99_ms_upper=" << managerDurations.percentile(0.99)
+                        << " timing_overflow_count=" << controlPeriods.overflow() + managerDurations.overflow());
         previous=counts; report=now; cycles=0; maxGap=maxMotorSkew=0.;
+        controlPeriods.reset(); managerDurations.reset();
       }
       next += std::chrono::milliseconds(2);
       next = std::max(next,Clock::now());

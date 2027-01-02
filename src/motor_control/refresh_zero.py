@@ -20,6 +20,8 @@ def main():
     parser.add_argument('--confirm-all-at-zero', action='store_true',
                         help='confirm all 12 joints are stationary at their mechanical zero')
     parser.add_argument('--probe', default=str(ROOT / 'build' / 'colt_motor_probe'))
+    parser.add_argument('--ports', nargs=4, metavar=('LF', 'LH', 'RF', 'RH'),
+                        help='serial ports in LF LH RF RH order')
     args = parser.parse_args()
     if not args.confirm_all_at_zero:
         parser.error('Place all joints at mechanical zero, then provide --confirm-all-at-zero')
@@ -32,8 +34,11 @@ def main():
     os.close(fd)
     os.unlink(name)  # record_zero only creates a new file
     try:
-        result = subprocess.run([sys.executable, '-B', str(ROOT / 'record_zero.py'),
-                                 '--output', name, '--probe', args.probe])
+        command = [sys.executable, '-B', str(ROOT / 'record_zero.py'),
+                   '--output', name, '--probe', args.probe]
+        if args.ports:
+            command += ['--ports'] + args.ports
+        result = subprocess.run(command)
         if result.returncode:
             print('Capture failed; active zero was not changed.', file=sys.stderr)
             return 1

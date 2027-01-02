@@ -1,6 +1,7 @@
 #pragma once
 
 #include <colt_motor_hw/HybridCommand.h>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -9,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -64,7 +66,11 @@ class FourLegRuntime {
   }
   bool armForHybridControl() {
     for (size_t i=0; i<enabled_.size(); ++i)
-      if (!enabled_[i] || !config_[i].nativeHybrid || config_[i].positiveTorqueOnly) return false;
+      if (!enabled_[i] || !config_[i].nativeHybrid || config_[i].positiveTorqueOnly) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        armRejection_ = "invalid hybrid configuration at joint index " + std::to_string(i);
+        return false;
+      }
     return tryArm(true);
   }
   void disarm() {
@@ -82,8 +88,15 @@ class FourLegRuntime {
  private:
   bool tryArm(bool allExternalPrerequisitesValid) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!started_ || stopRequested_ || fault_ || !allExternalPrerequisitesValid || !allFresh(Clock::now()) || !haveCommands_ ||
-        Clock::now()-commandAt_ > maxAge_) return false;
+    const auto now = Clock::now();
+    if (!started_ || stopRequested_ || fault_ || !allExternalPrerequisitesValid || !allFresh(now) || !haveCommands_ ||
+        now-commandAt_ > maxAge_) {
+      armRejection_ = "started=" + std::to_string(started_.load()) + " stop=" + std::to_string(stopRequested_.load()) +
+          " fault=" + std::to_string(fault_) + " prerequisites=" + std::to_string(allExternalPrerequisitesValid) +
+          " " + timingDetails(now);
+      if (!faultReason_.empty()) armRejection_ += " latched_reason=" + faultReason_;
+      return false;
+    }
     armed_ = true;
     return true;
   }
@@ -111,6 +124,15 @@ class FourLegRuntime {
   }
   bool feedbackFresh() const { std::lock_guard<std::mutex> lock(mutex_); return allFresh(Clock::now()); }
   bool faulted() const { std::lock_guard<std::mutex> lock(mutex_); return fault_; }
+  std::string armRejectionReason() const { std::lock_guard<std::mutex> lock(mutex_); return armRejection_; }
+  // A worker records the command and feedback ages while holding the same
+  // lock that protects the watchdog decision. The snapshot remains available
+  // even if subsequent BRAKE exchanges refresh or fail.
+  std::string faultReason() const { std::lock_guard<std::mutex> lock(mutex_); return faultReason_; }
+  std::string currentTimingDetails() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return timingDetails(Clock::now());
+  }
   int failedExchangeIndex() const { return failedExchangeIndex_.load(); }
   bool armed() const { std::lock_guard<std::mutex> lock(mutex_); return armed_; }
   void stop() noexcept {
@@ -126,8 +148,20 @@ class FourLegRuntime {
       if (!inputs_[i].received || now - sampleAt_[i] > maxAge_) return false;
     return true;
   }
+  // Called with mutex_ held. Record the triggering ages before later samples overwrite them.
+  std::string timingDetails(Clock::time_point now) const {
+    std::string detail = "have_commands=" + std::to_string(haveCommands_);
+    if (haveCommands_) detail += " command_age_ms=" + std::to_string(std::chrono::duration<double,std::milli>(now-commandAt_).count());
+    for (size_t i=0; i<inputs_.size(); ++i) {
+      if (!inputs_[i].received) return detail + " missing_feedback_index=" + std::to_string(i);
+    }
+    const size_t oldest = std::min_element(sampleAt_.begin(), sampleAt_.end()) - sampleAt_.begin();
+    return detail + " oldest_feedback_index=" + std::to_string(oldest) + " feedback_age_ms=" +
+           std::to_string(std::chrono::duration<double,std::milli>(now-sampleAt_[oldest]).count());
+  }
   void setFault() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (!fault_) faultReason_ = "motor exchange or worker failure";
     fault_ = true;
     armed_ = false;
   }
@@ -142,6 +176,7 @@ class FourLegRuntime {
             std::lock_guard<std::mutex> lock(mutex_);
             const auto now = Clock::now();
             if (armed_ && (!haveCommands_ || now-commandAt_ > maxAge_ || !allFresh(now))) {
+              faultReason_ = "watchdog " + timingDetails(now);
               fault_ = true; armed_ = false;
             }
             if (armed_ && !fault_ && enabled_[i]) {
@@ -199,6 +234,7 @@ class FourLegRuntime {
   Commands commands_{};
   Clock::time_point commandAt_{};
   bool haveCommands_=false, armed_=false, fault_=false;
+  std::string faultReason_, armRejection_;
   std::atomic<bool> started_{false}, stopRequested_{false};
   std::atomic<int> failedExchangeIndex_{-1};
   std::array<std::atomic<std::uint64_t>,12> exchanges_{};

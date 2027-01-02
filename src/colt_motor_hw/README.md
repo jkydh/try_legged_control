@@ -25,9 +25,32 @@ rosservice call /controller_manager/switch_controller \
 rostopic echo -n 1 /legged_robot_mpc_ready
 ```
 
-起立和等待首份策略时假设四足支撑。等 `mpc_ready` 为 true 后，`rosservice call /colt_gait/set_trot true` 将固定周期 trot 排入 MPC 时间表。步态生效后 LF/RH 与 RF/LH 各支撑 0.3 s。估计器和 WBC 在同一策略时刻读取相位，观测的 mode 应在 9 和 6 之间切换。地面打滑或未踩实无法通过周期判断识别。运动速度由 `/cmd_vel` 给出。将速度清零并调用 `/colt_gait/set_trot false` 可返回站立。停用控制器会撤销支撑力矩，应先承托机身。
+起立和等待首份策略时假设四足支撑。等 `mpc_ready` 为 true 后，`rosservice call /colt_gait/set_trot true` 将固定周期 trot 排入 MPC 时间表。步态生效后 LF/RH 与 RF/LH 各支撑 0.5 s，周期为 1.0 s。估计器和 WBC 在同一策略时刻读取相位，观测的 mode 应在 9 和 6 之间切换。地面打滑或未踩实无法通过周期判断识别。运动速度由 `/cmd_vel` 给出。将速度清零并调用 `/colt_gait/set_trot false` 可返回站立。停用控制器会撤销支撑力矩，应先承托机身。
 
-每条总线和控制循环的目标周期均为 2 ms。NMPC 后台按 Colt 配置以 100 Hz 重新优化，控制循环每 2 ms 计算 WBC 并更新位置、速度、刚度、阻尼和前馈力矩。驱动按最新反馈估算总力矩，触及方向保护或超过请求限幅时，当前报文改发限幅后的纯力矩。电机本地 PD 在两次收发之间仍会随误差改变，软件阈值只约束计算时的请求。反馈或指令超过 20 ms 会触发闭锁和尽力制动。
+### 真机原地 trot
+
+本功能尚未在实机动态行走中验证。先确认站立、关节标定、IMU 方向、承托和独立断电急停，保持平地和足够的活动空间；不要同时运行其他速度或步态发布程序。控制器站稳且 `/legged_robot_mpc_ready` 为 true 后，在已 source 工作空间的另一终端执行：
+
+```bash
+rosrun colt trot_forward.py --speed 0 --duration 3
+```
+
+脚本等待稳定站立后请求 trot，保持零速度直到观测到模式 9 和 6，再原地踏步 3 秒，最后请求 stance 并等待稳定。`--duration` 不包括步态切换及停止过程。终端 Ctrl+C 请求减速并切回 stance；通信或控制故障时不能保证这一过程完成。状态观测中的 mode 是**计划**接触，不表示足端实际着地。确认原地踏步可靠后，才逐步尝试小速度，例如 `--speed 0.03 --duration 3`；速度来自状态估计，不能用它代替现场观察。
+
+### 从站立趴下
+
+在真机启动文件中启用了 `/controllers/legged_controller/stand_down`。先停止所有速度发布、请求 stance 并等待稳定站立；例如从 trot 返回：
+
+```bash
+rosservice call /colt_gait/set_trot "data: false"
+# 等待模式为 15、机器人停止运动并稳定至少 1 秒，再执行：
+rosservice call /controllers/legged_controller/stand_down "{}"
+rostopic echo /controllers/legged_controller/stand_down_complete
+```
+
+服务成功表示请求已排队；控制周期会再次检查是否仍然稳定。趴下目标来自本次控制器起立前记录的关节角，因此必须在机器人处于所需趴姿时启动控制器；目标在 URDF 关节限位内保留 0.05 rad 余量，与原始趴姿不一定完全相同。默认用 8 秒插值并过渡到关节 PD，完成后发布 `data: true`，控制器继续保持目标姿态，不自动停止或断电。`false` 不代表动作已经完成；若目标未达到，控制器继续保持目标并告警。此动作使用计划四足接触，尚未经过实机验证；应先在承托和独立急停可用的情况下测试。需要撤销支撑力矩时先承托机身，再停止控制器。控制器停止或重新启动后，才能重新执行起立流程。
+
+每条总线和控制循环的目标周期均为 2 ms。NMPC 后台按 Colt 配置以 100 Hz 重新优化，控制循环每 2 ms 计算 WBC 并更新位置、速度、刚度、阻尼和前馈力矩。驱动按最新反馈估算总力矩，触及方向保护或超过请求限幅时，当前报文改发限幅后的纯力矩。电机本地 PD 在两次收发之间仍会随误差改变，软件阈值只约束计算时的请求。电机反馈或控制指令超过 30 ms 会触发闭锁和尽力制动。
 
 驱动每五秒报告 `control_hz`、12 个 ID 中最低的有效收发率 `slowest_motor_valid_hz`、最长控制间隔 `max_control_gap_ms`、单次快照中最早和最晚电机回包的最大时差 `max_motor_rx_skew_ms`。应分别记录 BRAKE、起立和 trot 时的数据，以验证本机带载 500 Hz 及周期抖动。
 

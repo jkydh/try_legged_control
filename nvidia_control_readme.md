@@ -1,6 +1,6 @@
 # Jetson 实机控制流程
 
-本文记录 Jetson Orin Nano Super 8 GB、Ubuntu 20.04 和 ROS Noetic 环境下的 GM8010 实机站立流程，包括电机参考值采集、模型准备、BRAKE 待机、起立和 MPC 接管。用户报告实机已经能够站立。运行频率和带载稳定性以本次现场日志为准。
+本文记录 Jetson Orin Nano Super 8 GB、Ubuntu 20.04 和 ROS Noetic 环境下的 GM8010 实机控制流程，包括电机参考值采集、模型准备、BRAKE 待机、起立、MPC 站立、trot 和趴下。
 
 ## 1. 硬件和端口
 
@@ -42,7 +42,7 @@ cd ~/Desktop/try_legged_control
 sudo python3 -B src/motor_control/refresh_zero.py --confirm-all-at-zero
 ```
 
-该程序会向电机发送 BRAKE 并逐个读取，每个电机采样五次；全部成功后更新 `src/motor_control/calibration/zeros.json`，原文件另存。若采集失败，应检查输出，不要使用失败后的结果。
+该程序使用四个线程并行采集四条腿，每路串口在采集期间保持打开。同一条腿的三个电机依次发送 BRAKE，每个电机取得五次有效反馈；单次收发失败时最多尝试三次，并输出失败细节。只有 12 个电机全部采集成功且位置波动满足检查，才更新 `src/motor_control/calibration/zeros.json` 并备份原文件。若采集失败，原参考文件保持不变。
 
 **仅在确认这次采集与候选 URDF 趴姿对应同一实体姿态时**，执行配对：
 
@@ -132,19 +132,19 @@ exec rosrun colt_motor_hw colt_brake_runtime'
 cd ~/Desktop/try_legged_control
 source /opt/ros/noetic/setup.bash
 source devel/setup.bash
-python3 -B src/motor_control/prepare_colt_models.py
+python3 -B src/motor_control/prepare_colt_models.py | tee /tmp/colt-preparation.log
 ```
 
 等待输出 `Model preparation complete` 和 `Prepared task file: /tmp/colt_mpc_models_.../task.info`。记下输出的完整 task 文件路径，下一节启动时要用到。生成目录位于 `/tmp`，重启后可能被清除。模型、URDF 或相关配置更改后重新准备模型。
 
 ## 7. 启动实机站立待机
 
-停止第 4、5 节中所有占用电机串口的程序。机器人保持稳定承托，独立断电急停可用。以第 6 节输出的实际路径替换下面的 `/tmp/填写输出目录/task.info`：
+停止第 4、5 节中所有占用电机串口的程序。机器人保持稳定承托，独立断电急停可用。在第 6 节模型准备完成后运行：
 
 ```bash
 cd ~/Desktop/try_legged_control
-TASK_FILE=/tmp/填写输出目录/task.info
-sudo bash -c 'source /opt/ros/noetic/setup.bash && source devel/setup.bash && exec roslaunch colt_motor_hw gm8010_mpc.launch task_file:="$1"' _ "$TASK_FILE"
+TASK_FILE=$(sed -n 's/^Prepared task file: //p' /tmp/colt-preparation.log | tail -n 1)
+test -f "$TASK_FILE" && sudo bash -c 'source /opt/ros/noetic/setup.bash && source devel/setup.bash && exec roslaunch colt_motor_hw gm8010_mpc.launch task_file:="$1"' _ "$TASK_FILE"
 ```
 
 这个终端保持运行。启动时四路总线发送 BRAKE 并读取反馈；等待 `Received fresh BRAKE feedback from all 12 motors` 和 `GM8010 standby ready: legged controller loaded, awaiting manual start.`。后者表示控制器已加载，尚在等待启动。
@@ -176,11 +176,82 @@ rosservice call /controller_manager/switch_controller \
 rostopic echo -n 1 /legged_robot_mpc_ready
 ```
 
-`data: True` 表示已取得符合时间要求的 MPC 策略。`switch_controller` 返回成功只表示控制器切换请求被接受，起立和 MPC 策略仍需根据日志及该话题确认。
+`data: True` 表示已取得符合时间要求的 MPC 策略。若收到 `False`，等待起立和策略计算完成后再次查看。`switch_controller` 返回成功只表示控制器切换请求被接受，起立和 MPC 策略仍需根据日志及该话题确认。
 
 **起立超过 10 秒仍未满足稳定条件时，控制器会停止并清零关节指令，机器人会失去主动支撑力矩。**发生异常或需要停止时，先由承托装置承受机身重量，再处理控制器停止或电机断电。反馈、指令超时或通信错误也可能终止驱动，日志中的最终 BRAKE 应答用于检查各电机是否确认收到命令。
 
-## 9. 停止控制
+当前电机反馈和控制指令的超时阈值为 30 ms，H30 IMU 超时阈值为 20 ms。发生 `Hybrid arm rejected` 时，记录后续的闭锁原因、指令年龄和最旧反馈年龄，用于排查控制循环或通信延迟。
+
+若控制器输出 `External IMU rejected`，请保存整行日志。其中 `reason` 区分 `stale_receipt`（控制器收到 IMU 回调距今超时）、`stale_stamp`（消息时间戳过旧）、`future_stamp`、`wrong_frame`、四元数或数据无效等情况；`receipt_age_ms`、`stamp_age_ms`、`timeout_ms` 和 `control_period_ms` 分别表示回调年龄、消息时间戳年龄、阈值和本次控制周期。数值 `-1000` 表示缺少可计算的时间，不是实际年龄。结合相邻的 `control_hz`、`max_control_gap_ms` 和 MPC 耗时一起记录。诊断不改变 20 ms 判定或失败后的停止行为；异常后先承托机身。
+
+真机默认关闭控制器内的 MPC 轨迹和自碰撞可视化，减少控制周期中的非必要计算；MPC 观测、速度和步态接口仍保留。需要可视化时，可向第 7 节的 `roslaunch` 命令附加 `visualization:=true`，并重新评估时序。如果发生电机看门狗故障，保存整行 `GM8010 control loop stopped`：`latched_reason=watchdog` 后的 `command_age_ms`、`oldest_feedback_index` 和 `feedback_age_ms` 是工作线程记录的触发时数据；`current_snapshot` 是报告时的较晚快照。`no_worker_fault_latched` 表示主循环发现异常时没有可用的工作线程闭锁记录。`control_period_ms`、`previous_manager_update_ms`、`window_max_control_gap_ms` 和 `window_max_rx_skew_ms` 用于分析当时控制与通信时序。看门狗阈值和停机行为未改变。
+
+真机启动默认设置 `mpc_thread_priority:=0`：MPC 与 SQP 工作线程继承创建线程的调度策略，不再主动请求 task 文件中的 FIFO 50 优先级，避免其优先于普通调度的控制及串口线程。需要恢复 task 文件中的优先级时可使用 `mpc_thread_priority:=-1`。这项设置不保证实时性；应记录带载时的控制周期、反馈年龄和 MPC 计算耗时，并确认策略能按时更新。
+
+参考 Dog-control 的周期统计方式，驱动每 5 秒还输出 `control_p95_ms_upper`、`control_p99_ms_upper` 和 `manager_p99_ms_upper`；它们是 0.1 ms 分桶的百分位上界，100 ms 以上计入 `timing_overflow_count`。这些统计值不能替代最大值或完整的带载验收。真机默认将 `/legged_robot_mpc_observation` 发布上限设为 100 Hz（可通过 `observation_publish_rate` 修改，0 表示每次更新都发布）；控制器、状态估计、WBC 和电机通信的更新频率不因该设置改变。每次启动应确认实际时序，不能将这些修改视为真机故障已排除。
+
+## 9. 站立后执行 trot
+
+完成第 8 节，确认机器人站稳、`/legged_robot_mpc_ready` 为 `True`，并保持启动实机控制的终端运行。另开控制终端：
+
+```bash
+cd ~/Desktop/try_legged_control
+source /opt/ros/noetic/setup.bash
+source devel/setup.bash
+```
+
+先确认承托装置、独立断电急停、平整地面和活动空间可用。trot 尚未在真机动态验证；不要同时运行其他 `/cmd_vel` 或步态命令发布程序。先以零速度原地踏步：
+
+```bash
+rosrun colt trot_forward.py --speed 0 --duration 3
+```
+
+脚本会等待稳定站立，请求 trot，并保持零速度直到观测到两组对角相位；然后原地踏步 3 秒，最后请求四足 stance 并等待站稳。`--duration` 不包括切换、加减速和等待站稳的时间。正常结束会输出 `Returned to stance`。执行期间按 `Ctrl+C` 会请求减速并返回 stance；通信或控制故障时不能保证这一过程完成。
+
+实机使用 MPC 策略中的固定相位作为状态估计和 WBC 的接触状态，不读取足端接触传感器。LF/RH（观测模式 9）与 RF/LH（模式 6）各支撑 0.5 秒，周期 1.0 秒；站立模式为 15。可以在另一终端查看：
+
+```bash
+rostopic echo /legged_robot_mpc_observation/mode
+```
+
+这里的模式是计划接触状态，不能证明足端实际踩实，也不会因提前落地、悬空或打滑自动改变。先确认原地踏步可靠，再逐步尝试低速前进，例如：
+
+```bash
+rosrun colt trot_forward.py --speed 0.03 --duration 3
+```
+
+速度单位是 m/s；脚本默认使用 2 秒加减速，允许的速度范围为 0～0.15 m/s。里程来自状态估计，需要结合现场观察。
+
+也可使用原生接口手动切换步态；不要与上述脚本同时使用。站稳后执行：
+
+```bash
+rosservice call /colt_gait/set_trot "data: true"
+```
+
+服务成功只表示请求已排队，步态在当前 MPC 预测区间之后生效。需要返回站立时，停止速度命令并等待机器人减速，再执行：
+
+```bash
+rosservice call /colt_gait/set_trot "data: false"
+```
+
+速度命令超时 0.5 秒会请求零速度，但不会自动退出 trot；必须请求 stance，并观察模式回到 15、机器人稳定。
+
+## 10. 站立后趴下
+
+先停止所有速度命令，并确认机器人已返回模式 15、站稳至少 1 秒。若上一节脚本已正常结束，可以直接请求趴下；若使用手动步态命令，先调用 `set_trot false` 并等待生效。然后执行：
+
+```bash
+rosservice call /controllers/legged_controller/stand_down "{}"
+rostopic echo /controllers/legged_controller/stand_down_complete
+```
+
+服务返回成功表示请求已排队，控制周期还会再次检查站立是否稳定；条件不满足时请求会被拒绝或丢弃。完成话题初始为 `data: false`；当关节到达目标附近并停稳后变为 `data: true`。若未达到目标，控制器继续保持目标并输出告警。
+
+趴下目标取自**本次控制器起立前记录的关节角**，因此启动控制器时机器人应处于期望的趴姿。目标会在 URDF 关节限位内保留 0.05 rad 余量，未必与原始趴姿完全相同。默认使用 8 秒插值，并从 MPC/WBC 过渡到关节 PD；完成后控制器继续保持目标姿态，不自动停止或断电。确认趴下后若需停止控制，按第 11 节操作。
+
+趴下动作尚未经过实机验证；应先确保承托和独立断电急停可用，再进行测试。计划接触和关节到位状态均不能证明机身已经接触地面。
+
+## 11. 停止控制
 
 先让承托装置支撑机身，然后在控制终端执行：
 
@@ -190,30 +261,6 @@ rosservice call /controller_manager/switch_controller \
 ```
 
 停止控制器会撤销主动支撑力矩。确认机器人已由承托装置支撑后，可在启动 `roslaunch` 的终端按 `Ctrl+C` 结束驱动。
-
-## 历史测试记录
-
-目标为相对启动位置逆时针 5°，最终 `final_ccw_deg=3.22648`，`brake_ack=111111111111`。节点报告目标误差超过 1°；这次运动没有达到目标。日志中反馈角一度约 3.46°、后来约 3.21°；单凭这些反馈无法判定反向变化或未到位的原因。反馈力矩是通过减速比换算的估算值，不能当作独立测量的输出轴力矩。
-
-2026-12-04 动态记录 `/tmp/colt_lf_motion_20261204_142418.csv`：1076 帧、覆盖 11.91 秒，LF_HAA 相对位置从 0° 增至约 0.62°，未达到 2° 目标；速度反馈均值约 -0.02035 rad/s，同一段由位置计算的平均斜率约 +0.00090 rad/s。此前静态采样的 LF_HAA 速度反馈均值约 -0.01965 rad/s，表明反馈偏置可能掩盖这次很慢的运动；这不能单独证明动态速度的准确性或偏置来源。测试 ROS 日志报告 `brake_ack=111111111111`，即 12 个电机均应答 BRAKE。不要直接重试或将静态偏置应用于实时控制。
-
-同日 `--target-deg 1 --duration-s 3` 的第二份记录 `/tmp/colt_lf_motion_20261204_143938.csv` 覆盖 4.93 秒、446 帧，最终位置约 0.1475°，未达到 1° 目标，`brake_ack=111111111111`。静态数据初始化的离线观测器在该次运动段给出平均约 +0.000555 rad/s，位置中心斜率约 +0.000569 rad/s；两者共享相同位置数据，不能将一致性视为独立准确度或时延验证。
-
-同日增加 `--ff-nm 0.3` 的 1°/3 秒记录 `/tmp/colt_lf_motion_20261204_151151.csv` 最终反馈约 0.2117°，`brake_ack=111111111111`，未达到目标。目标达到 1°、反馈约 0.205° 的一次日志中，前馈请求 0.3 N·m、总力矩请求估算约 0.871 N·m，低于 2 N·m 软件上限；反馈力矩换算值约 0.791 N·m，不是独立测量的输出轴力矩。默认每次使用当前位置作相对起点，几次测试起始姿态可能不同，不能仅凭结果差异归因。该程序在 Jetson 上计算关节侧 PD 加前馈，再根据方向与减速比转换为转子侧力矩请求，SDK 命令的 `kp`、`kd` 为零；到固定时长后尝试 BRAKE，并非持续等待到位。
-
-同日 `Kp=400、Kd=1、--ff-nm 0.3` 的 1°/3 秒记录 `/tmp/colt_lf_motion_20261204_154718.csv` 覆盖 2.55 秒，节点在反馈速度 `0.411001 rad/s` 超过 `0.35 rad/s` 阈值时停止，报告 `final_ccw_deg=0.897303`、`brake_ack=111111111111`。记录器以约 100 Hz 发布采样，未必记录到 500 Hz 循环中的同一速度尖峰；不能根据本次数据确定其是真实速度还是反馈异常。该次不是到位正常结束，也没有继续运行到目标。发生速度超限后不得直接提高阈值或盲目重复；需结合机构状况与更高频反馈检查。
-
-随后确认当前位置逆时针 5° 空间后，以 `Kp=300、Kd=1、--ff-nm 0.3 --target-deg 5 --duration-s 10` 测试，日志报告 `final_ccw_deg=4.8701`、`brake_ack=111111111111`，所收集日志未显示速度超限；记录器 `/tmp/colt_lf_motion_20261204_160535.csv` 覆盖约 11.97 秒、1084 帧。该次仅代表 LF_HAA 单次试验，2 N·m 为软件请求上限，不能证明真实力矩已标定或全身可运行 MPC。使用同一静态片段初始化的离线速度观测器输出均值约 +0.007388 rad/s，同源编码器位置中心斜率约 +0.007381 rad/s；后者不是独立真值，不能据此确定动态精度或时延。
-
-2026-12-04 静止 BRAKE 原始帧测试：12 个电机的速度字段均值均为负，SDK 转子速度均值约 -0.097 至 -0.177 rad/s，每个电机 498～499 帧，SDK 与按协议字段直接计算的结果最大相差约 0.000002 rad/s；同期转子位置波动范围约 0.000383～0.000767 rad。该结果说明非零速度已存在于本程序解释的原始帧字段，不能据此断定硬件、固件或其他环节的根因。
-
-2026-12-04 静止影子记录（`/tmp/colt_estimator_update_20261204_232517.csv`）：79 个消息覆盖约 7.903 秒、3948 次更新；世界系竖直加速度均值约 −0.009367 m/s²，IMU 预测和全部测量修正对竖直速度的平均变化率分别约 −0.009367 和 +0.008659 m/s²，合计记录区间变化约 −0.00560 m/s。四个软件接触标志均为 false，外部里程计更新为零。此结果不是足端受力或加速度计偏置的独立测量，不应直接转化为运动时补偿。
-
-本次同步的静止传感器、影子里程计和估计器更新数据已备份到 `src/motor_control/diagnostic_data/20261204_stationary/`。
-
-## 无足端传感器时的计划接触状态
-
-实机控制器使用 MPC 策略中的计划相位作为状态估计和 WBC 的接触状态。`legged_controllers/config/colt/gait.info` 配置 0.6 秒 trot，LF/RH 与 RF/LH 每 0.3 秒交替为计划支撑。
 
 ## BRAKE 状态高速反馈诊断
 
@@ -235,4 +282,4 @@ python3 -B src/motor_control/record_feedback_timing.py \
   --csv /tmp/colt_feedback_timing_$(date +%Y%m%d_%H%M%S).csv
 ```
 
-550 是 ROS 发布目标，不是每台电机 550 次新反馈；`received_hz` 是主机收到有效反馈率，`new_at_publish_hz` 是快照中该电机序列已更新的频率。`all_12_new_hz` 是全部电机相对上一次快照均更新的频率。`duplicate_publishes` 是当前快照重复引用上次的同一电机反馈，`skipped_samples` 是采样发生后被较新反馈覆盖、没出现在快照的数目，不等于串口丢包。`preview_received_hz` 是这个诊断订阅器观测到的关节预览频率，不证明控制器获得同等数量新样本。最大年龄和跨电机时间差基于主机接收时刻，不能证明硬件同步。无实机测量结果前不可声称完成 500 Hz，速度观测器仍为 50 Hz 的候选实现。
+550 是 ROS 发布目标，不是每台电机 550 次新反馈；`received_hz` 是主机收到有效反馈率，`new_at_publish_hz` 是快照中该电机序列已更新的频率。`all_12_new_hz` 是全部电机相对上一次快照均更新的频率。`duplicate_publishes` 是当前快照重复引用上次的同一电机反馈，`skipped_samples` 是采样发生后被较新反馈覆盖、没出现在快照的数目，不等于串口丢包。`preview_received_hz` 是这个诊断订阅器观测到的关节预览频率，不证明控制器获得同等数量新样本。最大年龄和跨电机时间差基于主机接收时刻，不能证明硬件同步。该统计用于检查反馈时序，实际带载频率以现场记录为准。

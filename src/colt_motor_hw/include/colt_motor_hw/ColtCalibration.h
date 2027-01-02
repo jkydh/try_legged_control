@@ -18,6 +18,8 @@ inline std::vector<JointMapping> loadMappings(const ros::NodeHandle& params, dou
   if (config.get<std::string>("motor_type")!="GO-M8010-6") throw std::runtime_error("wrong rotor calibration motor type");
   if (config.get_child("motors").size() != names.size()) throw std::runtime_error("Expected exactly twelve motor calibrations");
   std::string referenceCapture;
+  bool requireExternalReduction = false;
+  params.param("require_external_reduction", requireExternalReduction, false);
   if (!params.getParam("rotor_capture_timestamp_utc", referenceCapture) || referenceCapture.empty() ||
       referenceCapture != config.get<std::string>("timestamp_utc"))
     throw std::runtime_error("reference pose is not bound to this rotor capture; re-confirm the same physical pose");
@@ -36,7 +38,14 @@ inline std::vector<JointMapping> loadMappings(const ros::NodeHandle& params, dou
     if (count!=1 || !params.getParam(key+"joint_angle_at_capture_rad",jointZero) ||
         !params.getParam(key+"rotor_to_urdf_sign",direction))
       throw std::runtime_error("missing or duplicated mapping: "+names[i]);
-    mappings.emplace_back(rotorZero,jointZero,direction,ratio);
+    double externalReduction = 1.;
+    if (!params.getParam(key+"external_reduction", externalReduction) && requireExternalReduction)
+      throw std::runtime_error("missing external reduction: "+names[i]);
+    if (!std::isfinite(externalReduction) || externalReduction < 1.)
+      throw std::runtime_error("invalid external reduction: "+names[i]);
+    if (requireExternalReduction && std::abs(externalReduction - (i%3 == 2 ? 2. : 1.)) > 1e-9)
+      throw std::runtime_error("unexpected external reduction: "+names[i]);
+    mappings.emplace_back(rotorZero,jointZero,direction,ratio*externalReduction);
   }
   return mappings;
 }

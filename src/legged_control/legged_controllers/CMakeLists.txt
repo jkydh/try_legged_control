@@ -62,6 +62,7 @@ link_directories(
 ## Declare a cpp library
 add_library(${PROJECT_NAME}
         src/LeggedController.cpp
+        src/RaibertSwing.cpp
         )
 
 target_link_libraries(${PROJECT_NAME}
@@ -76,6 +77,22 @@ target_link_libraries(prepare_colt_models ${catkin_LIBRARIES} ${pinocchio_LIBRAR
 target_compile_options(prepare_colt_models PRIVATE ${OCS2_CXX_FLAGS})
 
 if(CATKIN_ENABLE_TESTING)
+    catkin_add_gtest(raibert_swing_test test/RaibertSwingTest.cpp)
+    if(TARGET raibert_swing_test)
+        target_link_libraries(raibert_swing_test ${PROJECT_NAME} ${catkin_LIBRARIES} gtest_main)
+        target_compile_features(raibert_swing_test PRIVATE cxx_std_14)
+        target_compile_definitions(raibert_swing_test PRIVATE FINAL_RC_URDF_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../final_rc/urdf/final_rc.urdf")
+    endif()
+    catkin_add_gtest(raibert_math_test test/RaibertMathTest.cpp)
+    if(TARGET raibert_math_test)
+        target_link_libraries(raibert_math_test ${catkin_LIBRARIES} gtest_main)
+        target_compile_features(raibert_math_test PRIVATE cxx_std_14)
+    endif()
+    catkin_add_gtest(phase_joint_gains_test test/PhaseJointGainsTest.cpp)
+    if(TARGET phase_joint_gains_test)
+        target_link_libraries(phase_joint_gains_test ${catkin_LIBRARIES} gtest_main)
+        target_compile_features(phase_joint_gains_test PRIVATE cxx_std_14)
+    endif()
     catkin_add_gtest(topic_imu_test test/TopicImuTest.cpp)
     if(TARGET topic_imu_test)
         target_link_libraries(topic_imu_test ${catkin_LIBRARIES} gtest_main)

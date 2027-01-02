@@ -38,6 +38,24 @@ TEST(UnitreeSdkFeedback, RejectsCorruptedChecksum) {
   EXPECT_FALSE(data.extract_data(&data));
 }
 
+TEST(UnitreeSdkFeedback, DecodesMotorErrorField) {
+  for (int error = 0; error <= 7; ++error) {
+    MotorData_t frame{};
+    frame.head[0] = 0xfd; frame.head[1] = 0xee;
+    frame.mode.id = 2; frame.mode.status = 0;
+    frame.fbk.MError = error;
+    frame.fbk.temp = 42;
+    frame.CRC16 = crc_ccitt(0, reinterpret_cast<const uint8_t*>(&frame), sizeof(frame)-2);
+    MotorData data{};
+    data.motorType = MotorType::GO_M8010_6; data.hex_len = sizeof(frame);
+    data.merror = -1;
+    std::memcpy(data.get_motor_recv_data(), &frame, sizeof(frame));
+    ASSERT_TRUE(data.extract_data(&data));
+    EXPECT_EQ(data.merror, error);
+    EXPECT_EQ(data.temp, 42);
+  }
+}
+
 TEST(UnitreeSdkFeedback, RejectsCommandAndTruncatedHeadersAsFeedback) {
   const std::uint8_t feedback[] = {0xfd, 0xee};
   const std::uint8_t command[] = {0xfe, 0xee};

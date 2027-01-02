@@ -1,8 +1,25 @@
 #include <colt_motor_hw/FeedbackTiming.h>
+#include <colt_motor_hw/TimingHistogram.h>
 #include <gtest/gtest.h>
+#include <limits>
 
 using Timing=colt_motor_hw::FeedbackTiming;
 using namespace std::chrono;
+
+TEST(TimingHistogram, ReportsTailAndOverflowAndResets) {
+  colt_motor_hw::TimingHistogram timing;
+  for (int i=0; i<98; ++i) timing.add(2.01);
+  timing.add(8.01);
+  timing.add(110.);
+  timing.add(std::numeric_limits<double>::quiet_NaN());
+  EXPECT_DOUBLE_EQ(timing.percentile(0.95), 2.1);
+  EXPECT_DOUBLE_EQ(timing.percentile(0.99), 8.1);
+  EXPECT_DOUBLE_EQ(timing.percentile(1.0), 100.);
+  EXPECT_EQ(timing.overflow(), 1u);
+  timing.reset();
+  EXPECT_DOUBLE_EQ(timing.percentile(0.99), 0.);
+  EXPECT_EQ(timing.overflow(), 0u);
+}
 
 TEST(FeedbackTiming, TracksDuplicateSkippedAndWindowBoundaries) {
   Timing timing;

@@ -2,6 +2,7 @@
 
 SolidWorks 四足模型接入 ROS Noetic、Gazebo、OCS2 SQP MPC 和 Weighted WBC。
 当前默认流程：**打开 Gazebo → 无动力自然趴下 → 手动启动控制器 → 平滑起立 → MPC + WBC 保持站立**。
+实验性 Raibert 摆足参考默认关闭，仿真使用方法和验证边界见[说明](src/colt_motor_hw/docs/raibert_swing.md)。
 站稳后可以执行下文的 **trot 前进**，默认不会自动开始行走。
 
 起立入口使用 legged_control 原有的 `/controller_manager/switch_controller` 服务。
@@ -9,6 +10,144 @@ SolidWorks 四足模型接入 ROS Noetic、Gazebo、OCS2 SQP MPC 和 Weighted WB
 这不是 MPC 直接从任意倒地姿态恢复，也不支持侧翻、倒扣后的自动翻身。
 
 GM8010 实机使用独立的 `gm8010_mpc.launch`。接线顺序、标定格式、500 Hz 收发检查与固定周期 trot 的启动步骤见[实机驱动说明](src/colt_motor_hw/README.md#gm8010-实机-nmpc)。
+
+## final_rc 真机上电后记录转子参考位置
+
+每次电机重新上电后，转子参考可能变化，应重新采集。先退出上一次真机 launch、等待中的控制器切换命令及其他占用电机串口的程序，确保机器人可靠承托、独立断电急停可用。将机器人恢复到此前确认的参考趴姿，保持 12 个关节静止；该参考姿态不是 URDF 所有关节角为零。
+
+当前已确认串口顺序为 LF、LH、RF、RH，分别对应 `/dev/ttyUSB0`、`/dev/ttyUSB1`、`/dev/ttyUSB2`、`/dev/ttyUSB3`。USB 重连或重启后编号可能变化，重新运行前须核对。
+
+可选：采零前对四条 KFE 做预紧。确认机器人已可靠承托、控制与预览节点已退出、活动空间和独立断电急停就绪；此命令会发送 FOC 力矩并驱动小腿，不是零力矩读取：
+
+```bash
+cd ~/Desktop/try_legged_control
+sudo python3 -B src/motor_control/preload_kfe.py --confirm-preload \
+  --ports /dev/ttyUSB0 /dev/ttyUSB1 /dev/ttyUSB2 /dev/ttyUSB3
+```
+
+程序先检查 12 个电机的 BRAKE 反馈，随后按四腿 KFE 的 URDF 角增大方向请求关节侧 1 N·m，名义持续 0.3 秒，结束时向四个 KFE 发送 BRAKE 并显示确认结果。总线故障或中断会尽力制动，但主机卡死、串口断连或电机不响应时不能保证力矩及时解除；异常时立即使用独立断电。此功能未经实机验证，不能检测机械零点或保证消除齿轮间隙。
+
+预紧结束且四路 BRAKE 均确认后，检查四腿是否静止，并确认实际姿态仍与标定文件的参考趴姿一致，再运行下方采零命令。预紧可能改变姿态；若姿态不同，不能直接配对旧参考角。
+
+```bash
+cd ~/Desktop/try_legged_control
+sudo python3 -B src/motor_control/refresh_zero.py \
+  --confirm-all-at-zero \
+  --ports /dev/ttyUSB0 /dev/ttyUSB1 /dev/ttyUSB2 /dev/ttyUSB3
+```
+
+采集过程中脚本会向电机发送 BRAKE 命令，不发送起立 FOC 指令；BRAKE 不等于被动读取或保证机械力矩为零。12 个电机全部采集成功且保持稳定后，程序更新 `src/motor_control/calibration/zeros.json` 并备份旧文件；失败则保留原文件。
+
+采集后的时间戳必须与 `src/colt_motor_hw/config/final_rc_reference.preview.yaml` 中的 `rotor_capture_timestamp_utc` 配对，才能用于 final_rc 预览或控制。只有确认采集时实体姿态与该文件中的参考姿态相同时才能配对；姿态不同时须重新测量。旧 Colt 的 `bind_crouch_reference.py` 不会更新 final_rc 文件。采集成功不代表关节方向、限位或起立控制已验证。
+
+### 配对并验证关节反馈
+
+仅在确认本次采集与该文件记录的参考趴姿相同时，运行以下命令配对时间戳。此命令只更改时间戳，不修改关节角、方向或标定状态：
+
+```bash
+cd ~/Desktop/try_legged_control
+python3 - <<'PY'
+import json
+import re
+from pathlib import Path
+
+capture = json.loads(Path('src/motor_control/calibration/zeros.json').read_text())
+reference = Path('src/colt_motor_hw/config/final_rc_reference.preview.yaml')
+updated, count = re.subn(
+    r'^rotor_capture_timestamp_utc:.*$',
+    lambda _: 'rotor_capture_timestamp_utc: ' + json.dumps(capture['timestamp_utc']),
+    reference.read_text(), flags=re.MULTILINE)
+if count != 1:
+    raise RuntimeError('参考文件中的采集时间字段不唯一')
+reference.write_text(updated)
+print('已配对采集时间:', capture['timestamp_utc'])
+PY
+```
+
+真机使用与仿真站姿对齐的独立任务配置。先按[真机模型准备说明](src/colt_motor_hw/docs/final_rc_standing.md#预先生成模型)生成模型，再通过日志获取本次任务文件；模型或配置变化后重新生成，`/tmp` 文件重启后可能被清除。
+
+sudo bash -c 'source /opt/ros/noetic/setup.bash &&
+  source /home/eiydh/Desktop/try_legged_control/devel/setup.bash &&
+  exec roslaunch colt_motor_hw final_rc_mpc.launch \
+    task_file:=/tmp/final_rc_mpc_models_39p_q1zv/task.info'
+
+```bash
+cd ~/Desktop/try_legged_control
+TASK_FILE=$(sed -n 's/^Prepared task file: //p' /tmp/final_rc_hardware_preparation.log | tail -n 1)
+test -f "$TASK_FILE" && sudo bash -c 'source /opt/ros/noetic/setup.bash &&
+source /home/eiydh/Desktop/try_legged_control/devel/setup.bash &&
+exec roslaunch colt_motor_hw final_rc_mpc.launch task_file:="$1"' _ "$TASK_FILE"
+```
+
+确认其他程序没有占用电机串口，在终端 A 启动关节反馈预览，并保持运行：
+
+```bash
+cd ~/Desktop/try_legged_control
+sudo bash -c 'source /opt/ros/noetic/setup.bash &&
+source /home/eiydh/Desktop/try_legged_control/devel/setup.bash &&
+exec roslaunch colt_motor_hw final_rc_preview.launch'
+```
+
+该节点持续发送 BRAKE。在终端 B 读取 12 个关节的角度、速度和估计力矩：
+
+```bash
+source /opt/ros/noetic/setup.bash
+source ~/Desktop/try_legged_control/devel/setup.bash
+rostopic echo -n 1 /colt/joint_states_preview
+```
+
+去掉 `-n 1` 可连续观察，按 `Ctrl+C` 停止显示。确认名称齐全且静止时读数稳定；参考姿态角度是预先写入的，显示相同数值只能验证数据链路和参考配对，不能独立证明关节角或方向正确。结束验证时退出终端 A 的预览节点，才能让其他程序使用串口。
+
+## final_rc 真机 Raibert 测试
+
+Raibert 摆足修正当前尚未完成 Gazebo 物理仿真和真机运动验证，建议先完成[仿真对照](src/colt_motor_hw/docs/raibert_swing.md)。真机测试前确认机器人可靠承托、活动空间和独立断电急停就绪，完成上方转子参考采集、姿态核对及时间戳配对，并退出反馈预览和其他占用电机串口的程序。启动控制器会发送 FOC 命令。
+
+**终端 A：启用 Raibert 并启动真机待机。** 如果 `/tmp` 中的模型任务文件已被清除，或模型与配置发生变化，按[模型准备说明](src/colt_motor_hw/docs/final_rc_standing.md#预先生成模型)重新生成后再启动。
+
+```bash
+cd ~/Desktop/try_legged_control
+TASK_FILE=$(sed -n 's/^Prepared task file: //p' /tmp/final_rc_hardware_preparation.log | tail -n 1)
+if [ -n "$TASK_FILE" ] && [ -f "$TASK_FILE" ]; then
+  sudo bash -c '
+    source /opt/ros/noetic/setup.bash
+    source /home/eiydh/Desktop/try_legged_control/devel/setup.bash
+    exec roslaunch colt_motor_hw final_rc_mpc.launch \
+      task_file:="$1" raibert_enabled:=true
+  ' _ "$TASK_FILE"
+else
+  echo '找不到已生成的模型任务文件，请先按模型准备说明重新生成。'
+fi
+```
+
+等待终端 A 出现 `Experimental Raibert swing reference enabled` 和 `GM8010 standby ready: legged controller loaded, awaiting manual start.`，并检查 IMU 和电机反馈。若没有待机就绪日志，不要启动控制器。
+
+**终端 B：启动站立。**
+
+```bash
+source /opt/ros/noetic/setup.bash
+source ~/Desktop/try_legged_control/devel/setup.bash
+
+rosservice call /controller_manager/switch_controller \
+  "{start_controllers: ['controllers/legged_controller'], stop_controllers: [], strictness: 2, start_asap: true, timeout: 5.0}"
+```
+
+等待终端 A 出现 `Stand-up posture settled; handing over to MPC + WBC.`，确认实际站稳且 MPC 就绪。服务一直等待或控制器报错时，不要重复发送起立命令；保持承托并检查终端 A 日志。
+
+**终端 B：先原地 trot，持续 3 秒。**
+
+```bash
+rosrun colt trot_forward.py --speed 0 --duration 3 \
+  --min-stand-height 0.22 --max-stand-height 0.27
+```
+
+若原地测试稳定且计划返回站立后机器人实际站稳，可在同一终端选择前进 0.01 m/s：
+
+```bash
+rosrun colt trot_forward.py --speed 0.01 --duration 3 \
+  --min-stand-height 0.22 --max-stand-height 0.27
+```
+
+观察终端 A 的 `Raibert`、WBC、关节反馈与控制周期日志。脚本发出返回 stance 的请求不代表实际已站稳；如出现异常，使用独立断电急停。Raibert 按计划步态修正参考，计划模式不等同实测触地。普通真机启动默认仍关闭 Raibert。
 
 ## 自测指令流程
 
@@ -267,7 +406,7 @@ rosrun colt trot_forward.py --speed 0.08 --duration 10
 脚本依次完成：
 
 1. 等待 `/legged_robot_mpc_ready` 为真，并连续检测 2 秒稳定四足站立。
-2. 调用 `/colt_gait/set_trot` 切换 trot，以零速度等待 2 秒，让新步态在当前 MPC 预测区间之后生效。
+2. 调用 `/colt_gait/set_trot` 切换 trot，以零速度等待观测到两组对角支撑相位。
 3. 用默认 2 秒从零加速到 0.08 m/s，再保持 10 秒。
 4. 用 2 秒减速到零，再保持零速度 2 秒。
 5. 切换回 stance，继续发送零速度 3 秒，检查站立和速度收敛后退出。
@@ -282,7 +421,7 @@ rosrun colt trot_forward.py --speed 0.08 --duration 10
 rosrun colt trot_forward.py --speed 0.10 --duration 15 --ramp 3
 ```
 
-当前脚本限制速度为 `(0, 0.15] m/s`、加减速时间不小于 1 秒；默认等待站稳的墙上超时为 120 秒。
+当前脚本限制速度为 `[0, 0.15] m/s`（0 为原地踏步）、加减速时间不小于 1 秒；默认等待站稳的墙上超时为 120 秒。
 行走期间在终端 B 按 **Ctrl+C**，脚本会先减速并回到 stance，再退出；不要紧接着关闭终端 A。
 如果出现侧翻、控制器停止或求解错误，按前文异常停止步骤暂停物理并退出。
 不要同时运行其他 `/cmd_vel` 发布程序、步态命令或导航节点。
@@ -295,7 +434,7 @@ rosrun colt trot_forward.py --speed 0.10 --duration 15 --ramp 3
 | 项目 | 当前配置 |
 |---|---|
 | trot 支撑顺序 | LF + RH（模式 9）→ RF + LH（模式 6）循环 |
-| 周期 | 0.6 秒，每个对角支撑相位 0.3 秒；无主动腾空相位 |
+| 周期 | 1.0 秒，每个对角支撑相位 0.5 秒；无主动腾空相位 |
 | 摆腿抬高 | 相对接触位置 0.04 m |
 | 地面与足端坐标 | 物理地面 z=0；足端坐标在球心，接触目标高度为 0.019 m |
 | 目标机身高度 | 0.284 m |

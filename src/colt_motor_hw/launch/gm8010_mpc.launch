@@ -4,6 +4,9 @@
   <arg name="output_torque_limit_nm" default="20.0"/>
   <arg name="imu_port" default="/dev/ttyTHS0"/>
   <arg name="task_file" default="$(find legged_controllers)/config/colt/task.info"/>
+  <arg name="visualization" default="false" doc="Enable MPC trajectory and self-collision visualization in the control loop"/>
+  <arg name="mpc_thread_priority" default="0" doc="MPC and SQP FIFO priority; 0 keeps inherited scheduling"/>
+  <arg name="observation_publish_rate" default="100.0" doc="MPC observation topic maximum frequency in Hz; 0 publishes every update"/>
   <arg name="port_prefix" default="/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FTBNSBNW"/>
   <param name="/use_sim_time" value="false"/>
   <param name="urdfFile" value="$(find colt)/urdf/colt.urdf"/>
@@ -15,6 +18,10 @@
   <param name="controllers/legged_controller/imu_source" value="topic"/>
   <param name="controllers/legged_controller/imu_timeout" value="0.02"/>
   <param name="controllers/legged_controller/use_scheduled_contacts" value="true"/>
+  <param name="controllers/legged_controller/visualization_enabled" value="$(arg visualization)" type="bool"/>
+  <param name="controllers/legged_controller/mpc_thread_priority_override" value="$(arg mpc_thread_priority)" type="int"/>
+  <param name="controllers/legged_controller/observation_publish_rate" value="$(arg observation_publish_rate)" type="double"/>
+  <param name="controllers/legged_controller/stand_down_enabled" value="true"/>
   <include file="$(find legged_hw)/launch/h30_imu.launch">
     <arg name="port" value="$(arg imu_port)"/>
   </include>

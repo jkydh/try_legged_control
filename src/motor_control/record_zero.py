@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Record stationary GO-M8010-6 rotor feedback as provisional zero offsets."""
 import argparse
+import concurrent.futures
 import datetime
 import json
 import math
@@ -9,7 +10,6 @@ import pathlib
 import re
 import subprocess
 import sys
-import time
 
 BASE = '/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FTBNSBNW-if{:02d}-port0'
 MOTORS = [
@@ -20,27 +20,48 @@ MOTORS = [
 ]
 
 
+def capture_leg(probe, channel, motors, port):
+    command = [probe, '--capture-brake', port] + [str(motor_id) for _, _, motor_id in motors]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            universal_newlines=True, timeout=10)
+    if result.returncode:
+        raise RuntimeError('bus {} capture failed: {} {}'.format(channel, result.stdout.strip(), result.stderr.strip()))
+    if result.stderr.strip():
+        print('bus {} retry details: {}'.format(channel, result.stderr.strip()), file=sys.stderr, flush=True)
+    samples = {motor_id: [] for _, _, motor_id in motors}
+    for line in result.stdout.splitlines():
+        match = re.fullmatch(r'sample id=(\d+) rotor_q_rad=([-+0-9.eE]+)', line.strip())
+        if not match:
+            continue
+        motor_id = int(match.group(1))
+        value = float(match.group(2))
+        if motor_id not in samples or not math.isfinite(value):
+            raise RuntimeError('bus {} returned invalid motor feedback'.format(channel))
+        samples[motor_id].append(value)
+    if any(len(values) != 5 for values in samples.values()):
+        raise RuntimeError('bus {} did not return five valid samples for each motor'.format(channel))
+    return samples
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True, help='new JSON file; never overwrites')
     parser.add_argument('--probe', default=str(pathlib.Path(__file__).resolve().parent / 'build' / 'colt_motor_probe'))
+    parser.add_argument('--ports', nargs=4, metavar=('LF', 'LH', 'RF', 'RH'),
+                        default=[BASE.format(i) for i in range(4)], help='serial ports in LF LH RF RH order')
     args = parser.parse_args()
+    if len(set(os.path.realpath(port) for port in args.ports)) != 4:
+        parser.error('four distinct serial ports are required')
     if os.path.exists(args.output):
         parser.error('output already exists')
+    leg_motors = [[motor for motor in MOTORS if motor[1] == channel] for channel in range(4)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(capture_leg, args.probe, channel, motors, args.ports[channel])
+                   for channel, motors in enumerate(leg_motors)]
+        leg_samples = [future.result() for future in futures]
     entries = []
     for name, channel, motor_id in MOTORS:
-        samples = []
-        for _ in range(5):
-            result = subprocess.run([args.probe, '--send-brake', BASE.format(channel), str(motor_id)],
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=5)
-            match = re.search(r'\brotor_q_rad=([-+0-9.eE]+)', result.stdout)
-            if result.returncode or not match:
-                raise RuntimeError('{}: invalid feedback: {} {}'.format(name, result.stdout.strip(), result.stderr.strip()))
-            value = float(match.group(1))
-            if not math.isfinite(value):
-                raise RuntimeError('{}: nonfinite position'.format(name))
-            samples.append(value)
-            time.sleep(0.05)
+        samples = leg_samples[channel][motor_id]
         spread = max(samples) - min(samples)
         if spread > 0.03:
             raise RuntimeError('{}: rotor readings changed by {:.6f} rad; keep the mechanism still'.format(name, spread))

@@ -1,7 +1,7 @@
 # Colt crouch reference. The operator measured all twelve signed joint angles
 # in the same physical pose as this rotor capture. Comments give the original readings.
 status: verified
-rotor_capture_timestamp_utc: "2026-12-05T11:56:05.226355+00:00"
+rotor_capture_timestamp_utc: "2026-12-11T06:05:51.984132+00:00"
 joint_angle_units: rad
 joints:
   LF_HAA: {joint_angle_at_capture_rad: 0.3932226805, rotor_to_urdf_sign: 1}  # +22.53 deg

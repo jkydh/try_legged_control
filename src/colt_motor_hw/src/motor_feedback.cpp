@@ -5,11 +5,14 @@
 #include <diagnostic_msgs/KeyValue.h>
 #include <ros/ros.h>
 #include <sensor_msgs/JointState.h>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
 #include <mutex>
+#include <set>
 #include <thread>
+#include <vector>
 
 // State values and units are SDK rotor-side values, not URDF joint values.
 struct Motor { const char* name; int id; };
@@ -29,6 +32,13 @@ int main(int argc,char** argv) {
   double publishHz=100.; bool timingEnabled=false;
   privateNh.param("publish_rate_hz",publishHz,100.);
   privateNh.param("enable_timing_diagnostics",timingEnabled,false);
+  std::vector<std::string> ports;
+  if (!privateNh.getParam("ports", ports))
+    for (const auto& leg : legs) ports.emplace_back(leg.port);
+  if (ports.size()!=4 || std::set<std::string>(ports.begin(),ports.end()).size()!=4 ||
+      std::any_of(ports.begin(),ports.end(),[](const std::string& port){ return port.empty(); })) {
+    ROS_FATAL("Expected four distinct serial ports in LF,LH,RF,RH order"); return 1;
+  }
   if(!std::isfinite(publishHz) || publishHz<10. || publishHz>600.) {
     ROS_FATAL("publish_rate_hz must be between 10 and 600 Hz"); return 1;
   }
@@ -41,7 +51,7 @@ int main(int argc,char** argv) {
   std::atomic<bool> stop{false}, failed{false};
   for (size_t i=0;i<4;++i) threads[i]=std::thread([&,i] {
     try {
-      Bus bus(legs[i].port);
+      Bus bus(ports[i].c_str());
       const auto type=MotorType::GO_M8010_6;
       const auto brake=queryMotorMode(type,MotorMode::BRAKE);
       auto next=Clock::now();

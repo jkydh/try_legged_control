@@ -77,8 +77,14 @@ TEST(FourLegRuntime, StartsInBrakeAndLimitsCommandsThenLatchesStaleCommand) {
   EXPECT_FALSE(stats.badCommand.load());
   ASSERT_TRUE(waitFor([&]{return runtime.faulted();}));
   EXPECT_FALSE(runtime.armed());
+  const auto faultReason = runtime.faultReason();
+  EXPECT_NE(faultReason.find("watchdog"), std::string::npos);
+  EXPECT_NE(faultReason.find("command_age_ms="), std::string::npos);
+  EXPECT_NE(faultReason.find("feedback_age_ms="), std::string::npos);
   runtime.setCommands(commands());
   EXPECT_FALSE(runtime.armForSimulation(true));
+  EXPECT_NE(runtime.armRejectionReason().find("latched_reason=watchdog"), std::string::npos);
+  EXPECT_NE(runtime.armRejectionReason().find("command_age_ms="), std::string::npos);
   runtime.stop();
 }
 
@@ -115,6 +121,11 @@ TEST(FourLegRuntime, StaleFeedbackFaultsEvenWithFreshCommands) {
   }
   EXPECT_TRUE(runtime.faulted());
   EXPECT_FALSE(runtime.armed());
+  EXPECT_NE(runtime.faultReason().find("oldest_feedback_index="), std::string::npos);
+  runtime.setCommands(commands());
+  EXPECT_FALSE(runtime.armForSimulation(true));
+  EXPECT_NE(runtime.armRejectionReason().find("latched_reason=watchdog"), std::string::npos);
+  EXPECT_NE(runtime.armRejectionReason().find("feedback_age_ms="), std::string::npos);
   runtime.stop();
 }
 

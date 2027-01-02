@@ -8,7 +8,7 @@ kfe_lower_limit_basis: "User reports all four KFE reach physical mechanical limi
 # Enter provenance for the rotor capture only after confirming the robot was
 # in this same physical pose. Do not reuse rotor offsets across power cycles
 # without a fresh capture and verification.
-rotor_capture_timestamp_utc: "2026-12-05T11:56:05.226355+00:00"  # operator confirmed same reference pose
+rotor_capture_timestamp_utc: "2026-12-28T14:07:21.418485+00:00"  # operator confirmed same reference pose
 joint_angle_units: rad
 joint_order: [LF_HAA, LF_HFE, LF_KFE, LH_HAA, LH_HFE, LH_KFE, RF_HAA, RF_HFE, RF_KFE, RH_HAA, RH_HFE, RH_KFE]
 joints:

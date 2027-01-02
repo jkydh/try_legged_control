@@ -1,4 +1,5 @@
 #include <legged_controllers/TopicImu.h>
+#include <legged_controllers/ObservationThrottle.h>
 #include <gtest/gtest.h>
 #include <limits>
 
@@ -48,4 +49,34 @@ TEST(TopicImu, RejectsStaleReceptionStaleStampAndFutureClock) {
   EXPECT_FALSE(legged::topicImuFresh(sample, ros::Time(10, 101000000), sample.received, 0.1));
   EXPECT_FALSE(legged::topicImuFresh(sample, ros::Time(9, 0), sample.received, 0.1));
   EXPECT_FALSE(legged::topicImuFresh(sample, ros::Time(), sample.received, 0.1));
+}
+
+TEST(TopicImu, ReportsSpecificRejectionReason) {
+  legged::TopicImuSample missing;
+  EXPECT_STREQ("no_sample", legged::topicImuFailureReason(missing, ros::Time(10, 0), {}, 0.02));
+  auto msg = message();
+  auto wrongFrame = legged::decodeTopicImu(msg, "other_frame");
+  EXPECT_STREQ("wrong_frame", legged::topicImuFailureReason(wrongFrame, ros::Time(10, 0), wrongFrame.received, 0.02));
+  msg.orientation.w = 0.;
+  auto badQuaternion = legged::decodeTopicImu(msg, "base_imu");
+  EXPECT_STREQ("quaternion_norm", legged::topicImuFailureReason(badQuaternion, ros::Time(10, 0), badQuaternion.received, 0.02));
+  auto sample = legged::decodeTopicImu(message(), "base_imu");
+  EXPECT_EQ(nullptr, legged::topicImuFailureReason(sample, ros::Time(10, 0), sample.received, 0.02));
+  EXPECT_STREQ("stale_receipt", legged::topicImuFailureReason(sample, ros::Time(10, 0),
+               sample.received + std::chrono::milliseconds(21), 0.02));
+  EXPECT_STREQ("stale_stamp", legged::topicImuFailureReason(sample, ros::Time(10, 21000000), sample.received, 0.02));
+  EXPECT_STREQ("future_stamp", legged::topicImuFailureReason(sample, ros::Time(9, 0), sample.received, 0.02));
+  EXPECT_STREQ("zero_control_time", legged::topicImuFailureReason(sample, ros::Time(), sample.received, 0.02));
+}
+
+TEST(ObservationThrottle, LimitsPublicationsAndRecoversFromClockReset) {
+  legged::ObservationThrottle throttle;
+  EXPECT_TRUE(throttle.allow(0., 100.));
+  EXPECT_FALSE(throttle.allow(0.002, 100.));
+  EXPECT_FALSE(throttle.allow(0.009, 100.));
+  EXPECT_TRUE(throttle.allow(0.011, 100.));
+  EXPECT_TRUE(throttle.allow(0., 100.));
+  EXPECT_TRUE(throttle.allow(0.001, 0.));
+  throttle.reset();
+  EXPECT_TRUE(throttle.allow(0., 100.));
 }

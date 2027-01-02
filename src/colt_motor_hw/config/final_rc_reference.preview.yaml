@@ -1,0 +1,52 @@
+# Gazebo pose matched and accepted by operator; angles were not independently measured.
+status: verified
+rotor_capture_timestamp_utc: "2027-01-02T08:32:51.785954+00:00"
+joints:
+  LF_HAA:
+    joint_angle_at_capture_rad: 0.299315
+    rotor_to_urdf_sign: 1
+    external_reduction: 1.0
+  LF_HFE:
+    joint_angle_at_capture_rad: 1.204668
+    rotor_to_urdf_sign: 1
+    external_reduction: 1.0
+  LF_KFE:
+    joint_angle_at_capture_rad: -2.770001
+    rotor_to_urdf_sign: -1
+    external_reduction: 2.0
+  LH_HAA:
+    joint_angle_at_capture_rad: 0.299309
+    rotor_to_urdf_sign: -1
+    external_reduction: 1.0
+  LH_HFE:
+    joint_angle_at_capture_rad: 1.204672
+    rotor_to_urdf_sign: 1
+    external_reduction: 1.0
+  LH_KFE:
+    joint_angle_at_capture_rad: -2.770001
+    rotor_to_urdf_sign: -1
+    external_reduction: 2.0
+  RF_HAA:
+    joint_angle_at_capture_rad: -0.299319
+    rotor_to_urdf_sign: 1
+    external_reduction: 1.0
+  RF_HFE:
+    joint_angle_at_capture_rad: 1.204666
+    rotor_to_urdf_sign: -1
+    external_reduction: 1.0
+  RF_KFE:
+    joint_angle_at_capture_rad: -2.770001
+    rotor_to_urdf_sign: 1
+    external_reduction: 2.0
+  RH_HAA:
+    joint_angle_at_capture_rad: -0.299319
+    rotor_to_urdf_sign: -1
+    external_reduction: 1.0
+  RH_HFE:
+    joint_angle_at_capture_rad: 1.204668
+    rotor_to_urdf_sign: -1
+    external_reduction: 1.0
+  RH_KFE:
+    joint_angle_at_capture_rad: -2.77
+    rotor_to_urdf_sign: 1
+    external_reduction: 2.0
